@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapSections, matchSectionToPerson, personBySlug } from '../src/lib/people';
+import { listName, mapSections, matchSectionToPerson, personBySlug } from '../src/lib/people';
 
 describe('matchSectionToPerson', () => {
 	it('matches plain names and "<Name> Wishlist", case-insensitively', () => {
@@ -8,6 +8,15 @@ describe('matchSectionToPerson', () => {
 		expect(matchSectionToPerson('CASEY wishlist')?.slug).toBe('casey');
 		expect(matchSectionToPerson('Robbie Wish List')?.slug).toBe('robbie');
 		expect(matchSectionToPerson("Logan's list")?.slug).toBe('logan');
+	});
+	it('matches the shared Family section', () => {
+		expect(matchSectionToPerson('Family')?.slug).toBe('family');
+		expect(matchSectionToPerson('Family Wishlist')?.shared).toBe(true);
+		expect(matchSectionToPerson('Kevin')?.shared).toBeUndefined();
+	});
+	it('names lists', () => {
+		expect(listName({ name: 'Kevin' })).toBe("Kevin's list");
+		expect(listName({ name: 'Family', shared: true })).toBe('the Family list');
 	});
 	it('ignores unrelated sections', () => {
 		expect(matchSectionToPerson('House')).toBeNull();
@@ -26,6 +35,7 @@ describe('matchSectionToPerson', () => {
 	});
 	it('personBySlug', () => {
 		expect(personBySlug('robbie')?.id).toBe(3);
+		expect(personBySlug('family')?.id).toBe(5);
 		expect(personBySlug('nobody')).toBeUndefined();
 	});
 });

@@ -16,7 +16,12 @@ export const load: LayoutServerLoad = async ({ params, url }) => {
 	const categories = [...new Set(all.flatMap((i) => i.categories))].sort();
 	const occasions = [...new Set(all.map((i) => i.occasion).filter((o) => o !== 'any'))].sort();
 	return {
-		person: { id: person.id, name: person.name, slug: person.slug },
+		person: {
+			id: person.id,
+			name: person.name,
+			slug: person.slug,
+			shared: person.shared === true
+		},
 		items,
 		groups,
 		total: all.length,

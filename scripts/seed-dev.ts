@@ -1,4 +1,4 @@
-// Seeds the local D1 database (wrangler --local) with fixture items for all four people.
+// Seeds the local D1 database (wrangler --local) with fixture items for all four people and the Family list.
 // Usage: npm run db:migrate:local && npm run db:seed:local
 // Writes SQL to .wrangler/seed.sql and applies it with `wrangler d1 execute --local`.
 import { execFileSync } from 'node:child_process';
@@ -280,12 +280,31 @@ const items: SeedItem[] = [
 				url: 'https://www.hunterboots.com/kids'
 			}
 		]
-	}
+	},
+	{
+		person: 5,
+		task: 'f1',
+		name: 'Stoneware dinnerware set',
+		notes: '16-piece, service for 4',
+		desire: 2,
+		price: 6000,
+		cats: ['home'],
+		daysAgo: 1
+	},
+	{
+		person: 5,
+		task: 'f2',
+		name: 'King duvet cover, linen',
+		price: 4500,
+		cats: ['home'],
+		daysAgo: 1
+	},
+	{ person: 5, task: 'f3', name: 'Personalized stocking pennants', qty: 4, daysAgo: 0 }
 ];
 
 const sql: string[] = [
 	'DELETE FROM todoist_outbox; DELETE FROM purchases; DELETE FROM offers; DELETE FROM items; DELETE FROM sync_runs;',
-	"UPDATE people SET todoist_section_id = CASE id WHEN 1 THEN 's-kev' WHEN 2 THEN 's-casey' WHEN 3 THEN 's-robbie' WHEN 4 THEN 's-logan' END;",
+	"UPDATE people SET todoist_section_id = CASE id WHEN 1 THEN 's-kev' WHEN 2 THEN 's-casey' WHEN 3 THEN 's-robbie' WHEN 4 THEN 's-logan' WHEN 5 THEN 's-family' END;",
 	`INSERT INTO sync_runs (kind, started_at, finished_at, ok, detail) VALUES ('todoist', ${q(iso(0, 0.2))}, ${q(iso(0, 0.2))}, 1, '{"upserted":${items.length}}');`,
 	`INSERT INTO sync_runs (kind, started_at, finished_at, ok, detail) VALUES ('pages', ${q(iso(2))}, ${q(iso(2))}, 1, '{"checked":4,"imagesStored":0,"offersWritten":3,"errors":[]}');`,
 	`INSERT INTO sync_runs (kind, started_at, finished_at, ok, error) VALUES ('pages', ${q(iso(0, 3))}, ${q(iso(0, 3))}, 0, 'Kindle case: page fetch failed (403)');`,
@@ -356,4 +375,4 @@ execFileSync(
 		stdio: 'inherit'
 	}
 );
-console.log(`Seeded ${items.length} items for 4 people.`);
+console.log(`Seeded ${items.length} items for 4 people and the Family list.`);

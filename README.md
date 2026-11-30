@@ -51,7 +51,7 @@ Requires Node 22.
 npm install
 cp .dev.vars.example .dev.vars        # local secrets; DEV_BYPASS_ACCESS=1 lets you open /admin
 npm run db:migrate:local              # create the local D1 database
-npm run db:seed:local                 # fixture items for all four people
+npm run db:seed:local                 # fixture items for all four people and Family
 npm run build && npm run preview      # wrangler dev on http://localhost:8787
 ```
 
@@ -120,8 +120,9 @@ explicitly. To turn auto-merge off, delete that workflow file.
    then add items from her own account; nothing else changes.
 2. **Sections**: one per person, named either the name or `<Name> Wishlist`
    (`Kev Wishlist`, `Casey Wishlist`, `Robbie Wishlist`, `Logan Wishlist` all work; aliases
-   live in `src/lib/config.ts`). Tasks outside these four sections are ignored, so the project
-   can keep its other uses.
+   live in `src/lib/config.ts`), plus one named `Family` for gifts for the whole household;
+   it shows as a fifth list on the home page. Tasks outside these five sections are ignored,
+   so the project can keep its other uses.
 3. **Adding an item**: type the name, pick the section. Everything else is optional:
    - **Description**: notes, size, color. The first URL becomes the product link; any further
      URLs become extra "where to buy" entries. Links pasted on the phone arrive as

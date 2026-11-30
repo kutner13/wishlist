@@ -21,7 +21,7 @@
 	<header class="top">
 		<div>
 			<h1 class="title">Kutner family wishlist</h1>
-			<p class="sub">Pick a person to see their list</p>
+			<p class="sub">Pick a list to see what’s on it</p>
 		</div>
 	</header>
 
@@ -36,7 +36,7 @@
 
 	<nav class="people" aria-label="People">
 		{#each data.people as p (p.id)}
-			<a class="person" href="{data.base}/{p.slug}">
+			<a class="person" class:shared={p.shared} href="{data.base}/{p.slug}">
 				<div class="pic thumb">
 					{#if p.thumbnailUrl}
 						<img src={p.thumbnailUrl} alt="" loading="lazy" />
@@ -46,6 +46,7 @@
 				</div>
 				<div class="who">
 					<div class="name">{p.name}</div>
+					{#if p.shared}<div class="for">Gifts for the whole household</div>{/if}
 					<div class="count">
 						{#if p.total === 0}
 							<span class="muted">No wishes yet</span>
@@ -119,6 +120,11 @@
 		font-size: 22px;
 		line-height: 1.1;
 	}
+	.for {
+		font-size: 13px;
+		color: var(--ink-3);
+		margin-top: 2px;
+	}
 	.count {
 		font-size: 13px;
 		color: var(--ink-2);
@@ -135,6 +141,9 @@
 	@media (min-width: 640px) {
 		.people {
 			grid-template-columns: 1fr 1fr;
+		}
+		.person.shared {
+			grid-column: 1 / -1;
 		}
 	}
 </style>

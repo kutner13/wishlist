@@ -1,4 +1,4 @@
-// Maps Todoist sections to the four people (SPEC §3). Pure.
+// Maps Todoist sections to the four people and the shared Family list (SPEC §3). Pure.
 import { PEOPLE, type PersonConfig } from './config';
 
 /** Normalises "Kev Wishlist", " kevin ", "Kevin's list" -> the alias to compare. */
@@ -41,4 +41,9 @@ export function mapSections(sections: SectionLike[]): Map<string, PersonConfig> 
 
 export function personBySlug(slug: string): PersonConfig | undefined {
 	return PEOPLE.find((p) => p.slug === slug);
+}
+
+/** "Kevin's list", or "the Family list" for the shared one. */
+export function listName(person: { name: string; shared?: boolean }): string {
+	return person.shared ? `the ${person.name} list` : `${person.name}'s list`;
 }

@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import ItemCard from '#lib/components/ItemCard.svelte';
 	import { categoryLabel, listUrl } from '#lib/format';
+	import { listName } from '#lib/people';
 	let { data, children } = $props();
 
 	const sheetOpen = $derived(Boolean(page.params.item));
@@ -24,7 +25,7 @@
 >
 	<header class="top">
 		<div>
-			<a class="back" href="{data.base}/">‹ Family</a>
+			<a class="back" href="{data.base}/">‹ All lists</a>
 			<h1 class="title">{data.person.name}</h1>
 		</div>
 		<div class="count">{data.total} items · {data.available} available</div>
@@ -88,7 +89,7 @@
 	{#if data.items.length === 0}
 		<p class="empty">
 			{#if data.total === 0}
-				No wishes on {data.person.name}'s list yet.
+				No wishes on {listName(data.person)} yet.
 			{:else if data.filters.availableOnly && data.available === 0}
 				Everything on this list has been bought.
 				<a href={withParam('all', '1')} data-sveltekit-noscroll>Show purchased items</a>

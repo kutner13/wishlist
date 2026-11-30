@@ -8,6 +8,7 @@ export const sections: TodoistSection[] = [
 	{ id: 's-casey', name: 'Casey Wishlist', project_id: PROJECT_ID },
 	{ id: 's-robbie', name: 'Robbie Wishlist', project_id: PROJECT_ID },
 	{ id: 's-logan', name: 'Logan Wishlist', project_id: PROJECT_ID },
+	{ id: 's-family', name: 'Family', project_id: PROJECT_ID },
 	{ id: 's-house', name: 'House', project_id: PROJECT_ID }
 ];
 
