@@ -149,6 +149,10 @@ explicitly. To turn auto-merge off, delete that workflow file.
      ```
    - A task named `Profile: <Name>` is always hidden from the site. It holds that person's
      sizes and preferences for the enrichment routine.
+   - **Comments** on a task show on the item under its notes, oldest first, with the date.
+     Web addresses in them are tappable. Editing or deleting a comment in Todoist updates the
+     site. The site's own "Marked purchased" comments are never shown. Everything else typed
+     as a comment is visible to guests, so keep surprises out of them.
 4. **Completing** a task removes the item from the site. **Deleting** it does the same.
 5. **Webhook** (near-instant sync). Without it the 15-minute cron still syncs.
    1. In the [Todoist App Console](https://app.todoist.com/app/settings/integrations/developer)
@@ -156,7 +160,8 @@ explicitly. To turn auto-merge off, delete that workflow file.
       - **OAuth redirect URL**: `https://wishlist.thekutners.com/api/todoist/oauth`
       - **Webhook callback URL**: `https://wishlist.thekutners.com/api/todoist/webhook`
       - **Watched events**: `item:added`, `item:updated`, `item:completed`, `item:uncompleted`,
-        `item:deleted`
+        `item:deleted`, `note:added`, `note:updated`, `note:deleted` (the `note:` ones make a new
+        comment show up within seconds instead of at the next 15-minute sync)
    2. Add two Worker secrets (Cloudflare → Workers & Pages → family-wishlist → Settings →
       Variables and Secrets, or `wrangler secret put`): `TODOIST_WEBHOOK_SECRET` = the app's
       **Client secret**, `TODOIST_CLIENT_ID` = its **Client ID**.

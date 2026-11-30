@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
-	import { categoryLabel, formatPrice, hostName, timeAgo } from '#lib/format';
+	import { categoryLabel, formatPrice, hostName, noteDate, textParts, timeAgo } from '#lib/format';
 	import { listName } from '#lib/people';
 	import { onMount } from 'svelte';
 
@@ -103,9 +103,22 @@
 			{#each item.categories as c (c)}<span class="cat">{categoryLabel(c)}</span>{/each}
 		</div>
 
+		{#snippet rich(text: string)}
+			{#each textParts(text) as part, i (i)}{#if part.href}<a
+						href={part.href}
+						target="_blank"
+						rel="noopener noreferrer nofollow">{part.text}</a
+					>{:else}{part.text}{/if}{/each}
+		{/snippet}
 		{#if item.notes}
-			<p class="notes">{item.notes}</p>
+			<p class="notes">{@render rich(item.notes)}</p>
 		{/if}
+		{#each item.comments as c (c.id)}
+			<div class="comment">
+				<p>{@render rich(c.content)}</p>
+				<span>Added {noteDate(c.postedAt)}</span>
+			</div>
+		{/each}
 		{#if item.size || item.color || item.qty > 1}
 			<p class="details">
 				{#if item.size}<span><b>Size</b> {item.size}</span>{/if}
@@ -400,6 +413,25 @@
 		margin: 10px 0;
 		white-space: pre-line;
 		overflow-wrap: anywhere;
+	}
+	.notes a,
+	.comment a {
+		font-weight: 600;
+	}
+	.comment {
+		border-left: 3px solid var(--line);
+		padding: 2px 0 2px 12px;
+		margin: 10px 0;
+	}
+	.comment p {
+		margin: 0;
+		font-size: 16px;
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+	.comment span {
+		font-size: 13px;
+		color: var(--ink-3);
 	}
 	.details {
 		display: flex;

@@ -6,7 +6,7 @@ import {
 	PEOPLE,
 	PRICE_BANDS
 } from '#lib/config';
-import type { ItemRow, ItemView, OfferRow, OfferView, PersonRow } from '#lib/types';
+import type { CommentView, ItemRow, ItemView, OfferRow, OfferView, PersonRow } from '#lib/types';
 import type { Db } from './db';
 
 type ItemWithCount = ItemRow & {
@@ -65,6 +65,23 @@ async function offersFor(db: Db, itemIds: number[]): Promise<Map<number, OfferVi
 	return map;
 }
 
+async function commentsFor(db: Db, itemIds: number[]): Promise<Map<number, CommentView[]>> {
+	const map = new Map<number, CommentView[]>();
+	if (itemIds.length === 0) return map;
+	const placeholders = itemIds.map(() => '?').join(',');
+	const rows = await db.all<{ id: number; item_id: number; content: string; posted_at: string }>(
+		`SELECT id, item_id, content, posted_at FROM item_comments
+		 WHERE item_id IN (${placeholders}) ORDER BY posted_at, id`,
+		...itemIds
+	);
+	for (const r of rows) {
+		const list = map.get(r.item_id) ?? [];
+		list.push({ id: r.id, content: r.content, postedAt: r.posted_at });
+		map.set(r.item_id, list);
+	}
+	return map;
+}
+
 /** The `categories` column (JSON array of label names) as a list; malformed JSON reads as none. */
 export function parseCategories(json: string): string[] {
 	try {
@@ -75,7 +92,12 @@ export function parseCategories(json: string): string[] {
 	}
 }
 
-function toView(row: ItemWithCount, personSlug: string, offers: OfferView[]): ItemView {
+function toView(
+	row: ItemWithCount,
+	personSlug: string,
+	offers: OfferView[],
+	comments: CommentView[] = []
+): ItemView {
 	const best = offers.find((o) => o.isBest) ?? null;
 	const purchased = row.bought_in_todoist === 1 || row.purchased_count >= row.qty;
 	const labels = parseCategories(row.categories);
@@ -105,7 +127,8 @@ function toView(row: ItemWithCount, personSlug: string, offers: OfferView[]): It
 		headlinePriceCents: best?.priceCents ?? row.about_price_cents,
 		headlineIsEstimate: !best?.priceCents && row.about_price_cents !== null,
 		bestOffer: best,
-		offers
+		offers,
+		comments
 	};
 }
 
@@ -116,19 +139,20 @@ export async function loadPersonItems(db: Db, personId: number): Promise<ItemVie
 		`${ITEM_SELECT} WHERE i.person_id = ? AND ${WISH_WHERE} ORDER BY i.id`,
 		personId
 	);
-	const offers = await offersFor(
-		db,
-		rows.map((r) => r.id)
-	);
-	return rows.map((r) => toView(r, person.slug, offers.get(r.id) ?? []));
+	const ids = rows.map((r) => r.id);
+	const [offers, comments] = await Promise.all([offersFor(db, ids), commentsFor(db, ids)]);
+	return rows.map((r) => toView(r, person.slug, offers.get(r.id) ?? [], comments.get(r.id) ?? []));
 }
 
 export async function loadItem(db: Db, id: number): Promise<ItemView | null> {
 	const row = await db.first<ItemWithCount>(`${ITEM_SELECT} WHERE i.id = ?`, id);
 	if (!row || row.hidden === 1 || row.active_children > 0) return null;
 	const person = PEOPLE.find((p) => p.id === row.person_id)!;
-	const offers = await offersFor(db, [row.id]);
-	return toView(row, person.slug, offers.get(row.id) ?? []);
+	const [offers, comments] = await Promise.all([
+		offersFor(db, [row.id]),
+		commentsFor(db, [row.id])
+	]);
+	return toView(row, person.slug, offers.get(row.id) ?? [], comments.get(row.id) ?? []);
 }
 
 export interface ListFilters {

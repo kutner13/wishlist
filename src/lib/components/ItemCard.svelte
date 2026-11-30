@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { categoryLabel, formatPrice } from '#lib/format';
+	import { categoryLabel, formatPrice, plainLine } from '#lib/format';
 	import type { ItemView } from '#lib/types';
 	let {
 		item,
@@ -7,8 +7,8 @@
 		showCategory = true
 	}: { item: ItemView; href: string; showCategory?: boolean } = $props();
 	const partial = $derived(item.qty > 1 && item.purchasedCount > 0 && !item.purchased);
-	/** First line of the notes, as a hint of which one they want. */
-	const hint = $derived(item.notes.split('\n')[0].trim());
+	/** First line of the notes (or of the latest comment), as a hint of which one they want. */
+	const hint = $derived(plainLine(item.notes || (item.comments.at(-1)?.content ?? '')));
 </script>
 
 <a class="card" class:purchased={item.purchased} {href} data-sveltekit-noscroll>

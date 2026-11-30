@@ -113,6 +113,14 @@ export interface ItemView {
 	headlineIsEstimate: boolean;
 	bestOffer: OfferView | null;
 	offers: OfferView[];
+	/** Comments added to the Todoist task, oldest first. */
+	comments: CommentView[];
+}
+
+export interface CommentView {
+	id: number;
+	content: string;
+	postedAt: string;
 }
 
 export interface OfferView {

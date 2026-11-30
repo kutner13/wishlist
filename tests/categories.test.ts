@@ -91,6 +91,7 @@ function view(partial: Partial<ItemView> & { id: number }): ItemView {
 		headlineIsEstimate: false,
 		bestOffer: null,
 		offers: [],
+		comments: [],
 		...partial
 	};
 }

@@ -11,8 +11,11 @@
 //   GET  /api/v1/tasks?project_id=&cursor=&limit=     -> { results: Task[], next_cursor } (active tasks only)
 //   POST /api/v1/tasks/{id}            body { labels: string[] }  -> Task
 //   POST /api/v1/comments              body { task_id, content }  -> Comment
+//   POST /api/v1/sync   form sync_token=*&resource_types=["notes"]  -> { notes: Note[] }
+//        (every task comment the account can see, in one request)
 // Task fields used: id, content, description, priority (1-4, 4 = highest), labels (names),
-// section_id, project_id, parent_id, checked, added_at.
+// section_id, project_id, parent_id, checked, added_at, note_count.
+// Note (comment) fields used: id, item_id (the task), content, posted_at, is_deleted.
 
 const BASE = 'https://api.todoist.com/api/v1';
 
@@ -36,6 +39,17 @@ export interface TodoistTask {
 	parent_id?: string | null;
 	checked?: boolean;
 	added_at?: string | null;
+	/** Number of comments on the task. */
+	note_count?: number | null;
+}
+/** A comment on a task (Todoist calls these "notes" in the sync API). */
+export interface TodoistComment {
+	id: string;
+	/** The task the comment is on. */
+	item_id: string;
+	content: string;
+	posted_at: string;
+	is_deleted?: boolean;
 }
 
 interface Page<T> {
@@ -56,6 +70,8 @@ export interface TodoistSource {
 	findProjectIdByName(name: string): Promise<string | null>;
 	listSections(projectId: string): Promise<TodoistSection[]>;
 	listTasks(projectId: string): Promise<TodoistTask[]>;
+	/** Every task comment the account can see, across projects. */
+	listComments(): Promise<TodoistComment[]>;
 }
 
 export interface TodoistWriter {
@@ -119,6 +135,15 @@ export class TodoistClient implements TodoistSource, TodoistWriter {
 
 	listTasks(projectId: string): Promise<TodoistTask[]> {
 		return this.paginate<TodoistTask>('/tasks', { project_id: projectId });
+	}
+
+	async listComments(): Promise<TodoistComment[]> {
+		const res = await this.request<{ notes?: TodoistComment[] }>('/sync', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+			body: new URLSearchParams({ sync_token: '*', resource_types: '["notes"]' }).toString()
+		});
+		return res.notes ?? [];
 	}
 
 	getTask(taskId: string): Promise<TodoistTask> {
