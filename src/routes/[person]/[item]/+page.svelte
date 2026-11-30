@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { categoryLabel, formatPrice, longDate, shortUrl, timeAgo } from '#lib/format';
+	import { listName } from '#lib/people';
 	import { onMount } from 'svelte';
 
 	let { data, form } = $props();
@@ -63,7 +64,7 @@
 			onclick={(e) => {
 				e.preventDefault();
 				close();
-			}}>‹ Back to {data.person.name}'s list</a
+			}}>‹ Back to {listName(data.person)}</a
 		>
 
 		<div class="pic hero">

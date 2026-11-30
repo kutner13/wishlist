@@ -10,7 +10,7 @@ describe('syncFromTodoist', () => {
 	it('upserts tasks in family sections and ignores the rest', async () => {
 		const db = testDb();
 		const summary = await syncFromTodoist(db, fakeSource(), { now: NOW });
-		expect(summary.sectionsMatched).toBe(4);
+		expect(summary.sectionsMatched).toBe(5);
 		expect(summary.upserted).toBe(13);
 		expect(summary.removed).toBe(0);
 
@@ -55,7 +55,8 @@ describe('syncFromTodoist', () => {
 			's-kev',
 			's-casey',
 			's-robbie',
-			's-logan'
+			's-logan',
+			's-family'
 		]);
 	});
 

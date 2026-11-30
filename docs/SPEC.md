@@ -32,7 +32,7 @@ Design goals, in priority order:
 |---|---|---|
 | Owner | Kevin | Add/edit items (Todoist). On the site (`/admin`): reset a season, trigger sync, rotate link, export. |
 | Co-editor | Casey | Adds items via the shared Todoist project. No site admin. |
-| Guests | Relatives and friends with the link | Browse all four people's lists, filter, see prices and stores, mark purchased, undo with a confirm. No account, no name. |
+| Guests | Relatives and friends with the link | Browse all four people's lists and the shared Family list, filter, see prices and stores, mark purchased, undo with a confirm. No account, no name. |
 | Public internet | Nobody | Site is unlisted: unguessable URL, `noindex`, no directory, no search. |
 
 ## 3. Todoist mapping
@@ -45,7 +45,7 @@ is ignored by the site, so the project can keep serving its current purpose.
 | Todoist | Wishlist meaning |
 |---|---|
 | Project `Purchases` | Source of all items. |
-| Sections `Kevin`, `Casey`, `Robbie`, `Logan` | Whose list the item is on. **Only required thing besides the name.** |
+| Sections `Kevin`, `Casey`, `Robbie`, `Logan`, `Family` | Whose list the item is on (`Family` = gifts for the whole household). **Only required thing besides the name.** |
 | Task content | Item name. Required. |
 | Task description | Optional. Notes, size, color. First URL found = product link. |
 | Priority p1–p3 | "Really want" / "Would love" / "Nice to have". p4 (default) = no badge. |
@@ -92,7 +92,8 @@ Rules:
 
 Single family URL: `https://<domain>/<secret-slug>/`
 
-- **Home:** four person cards (Kevin, Casey, Robbie, Logan) with item counts and
+- **Home:** four person cards (Kevin, Casey, Robbie, Logan) plus a full-width Family card
+  for household gifts, each with item counts and
   "N still available". Optional seasonal banner ("Holidays 2026").
 - **Person page:** item cards: photo, name, desire badge, ~price, category,
   status pill (Available / Purchased / "1 of 2 purchased"). Filters: available only,
@@ -237,7 +238,7 @@ How it works:
 - A **Claude scheduled task** runs daily (06:30 America/New_York). It has the
   Todoist connector and web search. It does not need site credentials for the
   core job, because it writes to Todoist and the site syncs from there.
-- It reads every task in the four wishlist sections of `Purchases` that has no
+- It reads every task in the five wishlist sections of `Purchases` that has no
   URL in its description or no `enriched:` hint. (The site also exposes
   `GET /api/enrich/pending` for the same list.)
 - For each, it reads that person's **Profile** task (see below), web-searches

@@ -14,15 +14,17 @@ Optional secret: OFFERS_API_KEY and SITE_URL for posting store prices.
 
 You maintain the Kutner family wishlist. Items live in the Todoist project
 "Purchases", in sections "Kev Wishlist" (Kevin), "Casey Wishlist", "Robbie
-Wishlist", "Logan Wishlist". Each section has a hidden task named
-"Profile: <Name>" whose description holds that person's sizes and preferences.
+Wishlist", "Logan Wishlist", and "Family" (gifts for the whole household). Each
+person's section has a hidden task named "Profile: <Name>" whose description holds
+that person's sizes and preferences. The Family section needs no Profile task.
 
 Do this:
 
 1. Read each Profile task once. If a person has no Profile task yet, carry on
    without one (pick sizes and colors only when the owner's notes make them
-   clear) and list that person under "anything the owner should fix".
-2. List active tasks in the four sections. Skip tasks that are completed, carry
+   clear) and list that person under "anything the owner should fix". Never list
+   Family there.
+2. List active tasks in the five sections. Skip tasks that are completed, carry
    the label `bought` or `hidden`, are named "Profile…", or whose description
    already contains `enriched:`. Also skip tasks created in the last 2 hours
    (the owner may still be editing). Take at most 20.

@@ -211,6 +211,8 @@ export interface PersonSummary {
 	id: number;
 	name: string;
 	slug: string;
+	/** The household list rather than one person's. */
+	shared: boolean;
 	available: number;
 	total: number;
 	purchased: number;
@@ -234,6 +236,7 @@ export async function loadPersonSummaries(db: Db): Promise<PersonSummary[]> {
 			id: p.id,
 			name: p.name,
 			slug: p.slug,
+			shared: p.shared === true,
 			available: available.length,
 			total: items.length,
 			purchased: items.length - available.length,

@@ -8,13 +8,22 @@ export interface PersonConfig {
 	slug: string;
 	/** Section names that map to this person (case-insensitive; "<alias> Wishlist" also accepted). */
 	aliases: string[];
+	/** A list for the whole household rather than one person (wording and home-page layout differ). */
+	shared?: boolean;
 }
 
 export const PEOPLE: PersonConfig[] = [
 	{ id: 1, name: 'Kevin', slug: 'kevin', aliases: ['kevin', 'kev', 'dad'] },
 	{ id: 2, name: 'Casey', slug: 'casey', aliases: ['casey', 'mom'] },
 	{ id: 3, name: 'Robbie', slug: 'robbie', aliases: ['robbie', 'rob', 'robert'] },
-	{ id: 4, name: 'Logan', slug: 'logan', aliases: ['logan'] }
+	{ id: 4, name: 'Logan', slug: 'logan', aliases: ['logan'] },
+	{
+		id: 5,
+		name: 'Family',
+		slug: 'family',
+		aliases: ['family', 'household', 'shared'],
+		shared: true
+	}
 ];
 
 /** Name of the Todoist project that holds the sections (resolved at runtime, TODOIST_PROJECT_ID overrides). */
