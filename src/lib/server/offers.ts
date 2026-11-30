@@ -132,6 +132,32 @@ export function httpPageFetcher(fetchImpl: typeof fetch = fetch, timeoutMs = 800
 	};
 }
 
+/**
+ * Stores a product photo supplied by a Claude routine (for stores that block the Worker's own
+ * page fetch). Replaces the item's current image. Returns false when the URL is not https or
+ * does not yield an image.
+ */
+export async function setItemImage(
+	db: Db,
+	fetcher: PageFetcher,
+	images: ImageStore,
+	itemId: number,
+	imageUrl: string
+): Promise<boolean> {
+	let url: URL;
+	try {
+		url = new URL(imageUrl);
+	} catch {
+		return false;
+	}
+	if (url.protocol !== 'https:') return false;
+	const bin = await fetcher.fetchBinary(url.toString());
+	if (!bin) return false;
+	const key = await images.store(itemId, bin.bytes, bin.contentType);
+	await db.run('UPDATE items SET image_key = ? WHERE id = ?', key, itemId);
+	return true;
+}
+
 export interface RefreshSummary {
 	checked: number;
 	imagesStored: number;
