@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { updatedPhrase } from '#lib/format';
+	import { giftIdeas, updatedPhrase } from '#lib/format';
 	let { data } = $props();
 
 	// The server renders the phrase; once in the browser it is recomputed every minute so an
@@ -21,7 +21,7 @@
 	<header class="top">
 		<div>
 			<h1 class="title">Kutner family wishlist</h1>
-			<p class="sub">Pick a list to see what’s on it</p>
+			<p class="sub">Pick someone to see their gift ideas</p>
 		</div>
 	</header>
 
@@ -29,7 +29,9 @@
 		<div class="banner" role="note">
 			<svg aria-hidden="true"><use href="#i-gift" /></svg>
 			<div>
-				<b>{data.banner}</b><span>Items already bought are hidden unless you show them</span>
+				<b>{data.banner}</b><span
+					>Gifts someone has already bought are hidden, so everything you see is still up for grabs.</span
+				>
 			</div>
 		</div>
 	{/if}
@@ -51,9 +53,9 @@
 						{#if p.total === 0}
 							<span class="muted">No wishes yet</span>
 						{:else if p.available === 0}
-							<span class="muted">Nothing left to buy</span>
+							<span class="muted">All bought – nothing left to get</span>
 						{:else}
-							<b>{p.available}</b> available
+							<b>{giftIdeas(p.available)}</b>
 						{/if}
 					</div>
 				</div>
@@ -61,6 +63,27 @@
 			</a>
 		{/each}
 	</nav>
+
+	<section class="how" aria-labelledby="how-hd">
+		<h2 id="how-hd">How it works</h2>
+		<ol>
+			<li>
+				<span>1</span>
+				<p>Pick a person and tap a gift you like.</p>
+			</li>
+			<li>
+				<span>2</span>
+				<p>Buy it wherever you like – we list stores and prices.</p>
+			</li>
+			<li>
+				<span>3</span>
+				<p>
+					Tap <b>I bought this</b> so nobody else gets the same thing. No sign-in, and no one sees who
+					bought it.
+				</p>
+			</li>
+		</ol>
+	</section>
 
 	{#if updated}
 		<footer class="foot">{updated}</footer>
@@ -85,10 +108,10 @@
 	}
 	.banner b {
 		display: block;
-		font-size: 15px;
+		font-size: 16px;
 	}
 	.banner span {
-		font-size: 12px;
+		font-size: 14px;
 		color: var(--ink-2);
 	}
 	.people {
@@ -109,34 +132,81 @@
 	.person:hover .name {
 		color: var(--accent-deep);
 	}
+	.person:active {
+		transform: scale(0.99);
+	}
 	.thumb {
-		width: 64px;
-		height: 64px;
+		width: 72px;
+		height: 72px;
 		border-radius: 14px;
 	}
 	.name {
 		font-family: var(--serif);
 		font-weight: 600;
-		font-size: 22px;
+		font-size: 24px;
 		line-height: 1.1;
 	}
 	.for {
-		font-size: 13px;
-		color: var(--ink-3);
-		margin-top: 2px;
-	}
-	.count {
-		font-size: 13px;
+		font-size: 14px;
 		color: var(--ink-2);
 		margin-top: 3px;
 	}
+	.count {
+		font-size: 15px;
+		color: var(--ink-2);
+		margin-top: 4px;
+	}
 	.count b {
 		color: var(--green);
+		font-weight: 600;
 	}
 	.chev {
 		margin-left: auto;
-		color: var(--ink-3);
-		font-size: 24px;
+		color: var(--accent-deep);
+		font-size: 28px;
+	}
+	.how {
+		margin-top: 28px;
+		padding: 0 4px;
+	}
+	.how h2 {
+		font-family: var(--serif);
+		font-weight: 500;
+		font-size: 18px;
+		color: var(--ink-2);
+		margin: 0 0 10px;
+	}
+	.how ol {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 10px;
+	}
+	.how li {
+		display: grid;
+		grid-template-columns: 28px minmax(0, 1fr);
+		column-gap: 10px;
+		align-items: start;
+		font-size: 15px;
+		color: var(--ink-2);
+	}
+	.how li p {
+		margin: 3px 0 0;
+	}
+	.how li b {
+		color: var(--ink);
+	}
+	.how li span {
+		width: 28px;
+		height: 28px;
+		border-radius: 50%;
+		background: var(--surface);
+		color: var(--accent-deep);
+		font-weight: 700;
+		font-size: 14px;
+		display: grid;
+		place-items: center;
 	}
 	@media (min-width: 640px) {
 		.people {

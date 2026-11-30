@@ -47,3 +47,8 @@ export function personBySlug(slug: string): PersonConfig | undefined {
 export function listName(person: { name: string; shared?: boolean }): string {
 	return person.shared ? `the ${person.name} list` : `${person.name}'s list`;
 }
+
+/** Page heading: "Kevin's wishlist", or "Family wishlist" for the shared one. */
+export function listTitle(person: { name: string; shared?: boolean }): string {
+	return person.shared ? `${person.name} wishlist` : `${person.name}'s wishlist`;
+}

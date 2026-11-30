@@ -182,3 +182,17 @@ export function shortUrl(url: string, max = 40): string {
 	const s = url.replace(/^https?:\/\/(www\.)?/, '');
 	return s.length > max ? s.slice(0, max - 1) + '…' : s;
 }
+
+/** Store-style name for a link: "https://www.lego.com/en-us/x" → "lego.com". */
+export function hostName(url: string): string {
+	try {
+		return new URL(url).hostname.replace(/^www\./, '');
+	} catch {
+		return shortUrl(url, 30);
+	}
+}
+
+/** "1 gift idea", "9 gift ideas". */
+export function giftIdeas(n: number): string {
+	return `${n} gift ${n === 1 ? 'idea' : 'ideas'}`;
+}
