@@ -46,7 +46,10 @@ Do this:
    `{SITE_URL}/api/offers` with `Authorization: Bearer {OFFERS_API_KEY}` and
    body `{"items":[{"todoist_task_id":"<id>","offers":[{"store":"Target",
    "price_cents":4200,"currency":"USD","url":"https://…"}]}]}` with up to 3
-   reputable stores, best price first.
+   reputable stores, best price first. If you saw a clear product photo, add
+   `"image_url":"https://…"` (the direct image link) next to `"offers"`; the
+   site downloads it. This is how items from stores that block the site
+   (Amazon, Etsy) get a photo.
 6. Categories (when the manifest's `categories.enabled` is true). Labels other
    than the control labels are the site's categories; a person's page groups
    items by them ("Motorcycle", "Kitchen"). For each task you touched in step 4,

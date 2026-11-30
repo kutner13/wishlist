@@ -5,6 +5,7 @@ import {
 	recomputeBest,
 	refreshPages,
 	replaceClaudeOffers,
+	setItemImage,
 	type PageFetcher
 } from '../src/lib/server/offers';
 import { applyFilters, loadItem, loadPersonItems, parseFilters } from '../src/lib/server/queries';
@@ -107,6 +108,22 @@ describe('refreshPages', () => {
 		expect((await at('2026-11-05T03:45:00Z')).checked).toBe(0);
 		expect((await at('2026-11-05T20:00:00Z')).checked).toBe(0);
 		expect((await at('2026-11-06T03:31:00Z')).checked).toBe(1);
+	});
+});
+
+describe('setItemImage', () => {
+	it('stores an https image and rejects anything else', async () => {
+		const db = testDb();
+		const id = await insertItem(db, {});
+		const images = memoryImageStore();
+		expect(await setItemImage(db, fetcher({}), images, id, 'http://cdn.example/a.jpg')).toBe(false);
+		expect(await setItemImage(db, fetcher({}), images, id, 'not a url')).toBe(false);
+		expect(await setItemImage(db, fetcher({}), images, id, 'https://cdn.example/a.jpg')).toBe(true);
+		const row = await db.first<{ image_key: string }>(
+			'SELECT image_key FROM items WHERE id = ?',
+			id
+		);
+		expect(row!.image_key).toBe(images.keys[0]);
 	});
 });
 
