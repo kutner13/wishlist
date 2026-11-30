@@ -34,13 +34,14 @@ async function shoot(page, name, opts = {}) {
 		await page.waitForSelector('[role="dialog"]');
 		await shoot(page, `item-sheet-before-${label}`);
 
-		await page.click('[role="dialog"] button:has-text("Mark purchased")');
-		await page.waitForSelector('[role="dialog"] button:has-text("Purchased ✓")');
+		await page.click('[role="dialog"] button:has-text("I bought this")');
+		await page.waitForSelector('[role="dialog"] :text("Thank you!")');
+		await page.waitForTimeout(600);
 		await shoot(page, `item-sheet-after-${label}`);
 
 		// Undo so the next viewport sees the same starting state.
 		await page.click('[role="dialog"] button:has-text("Undo")');
-		await page.waitForSelector('[role="dialog"] button:has-text("Mark purchased")');
+		await page.waitForSelector('[role="dialog"] button:has-text("I bought this")');
 
 		await page.goto(`${BASE}/admin`, { waitUntil: 'networkidle' });
 		await shoot(page, `admin-${label}`, { fullPage: true });

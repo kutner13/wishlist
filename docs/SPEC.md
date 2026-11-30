@@ -12,7 +12,7 @@ Last updated: 2026-11-05
 A family wish-list website for birthdays and holidays. Kevin (and Casey) add
 items in Todoist. The site reads Todoist and turns each task into a gift card
 with a photo, notes, and a "where to buy" panel with the best current price.
-Relatives open one link, pick a person, and tap "Mark purchased" when they've
+Relatives open one link, pick a person, and tap "I bought this" when they've
 bought something so nothing is bought twice. Purchases flow back into Todoist,
 registry-style. No names, no sign-in, no "planning to buy" step.
 
@@ -74,7 +74,7 @@ near-instant): upsert tasks by Todoist task ID, soft-delete missing ones.
 
 | Guest action on site | Site DB | Todoist write |
 |---|---|---|
-| Tap "Mark purchased" | `purchases` row (+1 for `qty: N` items) | add label `@bought`; add comment "Marked purchased on the wishlist". For `qty: N`, label only when all N are purchased. |
+| Tap "I bought this" | `purchases` row (+1 for `qty: N` items) | add label `@bought`; add comment "Marked purchased on the wishlist". For `qty: N`, label only when all N are purchased. |
 | Undo (with confirm) | row released | remove `@bought` if none remain; comment noting the undo |
 | Owner adds `@bought` in Todoist by hand | item shows "Purchased" | n/a |
 | Owner completes task in Todoist | item removed from site | n/a |
@@ -99,7 +99,7 @@ Single family URL: `https://<domain>/<secret-slug>/`
   status pill (Available / Purchased / "1 of 2 purchased"). Filters: available only,
   category, price band, occasion. Sort: desire (default), price, newest.
 - **Item sheet** (tap a card): full notes, size/color, product link, price panel
-  (§6), one big "Mark purchased" button.
+  (§6), one big "I bought this" button.
 - **Marking purchased:** one tap, no name, no form. Button flips to "Purchased ✓"
   with a small "Undo" link. Undo from another device asks for a confirm.
 - Mobile-first, works without JavaScript for viewing, installable as a PWA.
@@ -210,7 +210,7 @@ Wireframes: `docs/wireframes/wireframes.html`.
 | Purchased items | Stay in place, dimmed and struck through. |
 | Headline price on a card | **Best price found** (from offers). Fall back to the owner's `~$` hint when no offers exist, then to nothing. |
 | "Available only" filter | **Default on**, always. Guest can toggle it off. |
-| `qty: N` after first purchase | Same "Mark purchased" button, pill reads "1 of 2 purchased". Undo releases the most recent mark. |
+| `qty: N` after first purchase | Button reads "I bought another one", pill reads "1 of 2 bought". Undo releases the most recent mark. |
 | Home person cards | Name, **one thumbnail** (image of the top-desire available item, placeholder if none), and **one number: items available**. No total count. |
 
 ## 13. Deployment URLs

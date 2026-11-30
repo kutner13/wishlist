@@ -182,3 +182,68 @@ export function shortUrl(url: string, max = 40): string {
 	const s = url.replace(/^https?:\/\/(www\.)?/, '');
 	return s.length > max ? s.slice(0, max - 1) + '…' : s;
 }
+
+/** Store-style name for a link: "https://www.lego.com/en-us/x" → "lego.com". */
+export function hostName(url: string): string {
+	try {
+		return new URL(url).hostname.replace(/^www\./, '');
+	} catch {
+		return shortUrl(url, 30);
+	}
+}
+
+/** "1 gift idea", "9 gift ideas". */
+export function giftIdeas(n: number): string {
+	return `${n} gift ${n === 1 ? 'idea' : 'ideas'}`;
+}
+
+/** "Nov 28", in the family's time zone. */
+export function noteDate(iso: string | null | undefined): string {
+	if (!iso) return '';
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return '';
+	return d.toLocaleDateString('en-US', {
+		month: 'short',
+		day: 'numeric',
+		timeZone: SITE_TIME_ZONE
+	});
+}
+
+export interface TextPart {
+	text: string;
+	href?: string;
+}
+
+const LINK_RE = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]+)/g;
+
+/**
+ * Splits a note into plain text and links, so web addresses typed in Todoist are tappable.
+ * Understands bare addresses (shown as the site name) and Todoist's `[label](address)` form.
+ */
+export function textParts(text: string): TextPart[] {
+	const out: TextPart[] = [];
+	let last = 0;
+	for (const m of text.matchAll(LINK_RE)) {
+		let href = m[2] ?? m[3];
+		let end = m.index + m[0].length;
+		if (!m[2]) {
+			// Sentence punctuation after a bare address is not part of it.
+			const trimmed = href.replace(/[.,;:!?)\]]+$/, '');
+			end -= href.length - trimmed.length;
+			href = trimmed;
+		}
+		if (m.index > last) out.push({ text: text.slice(last, m.index) });
+		out.push({ text: m[1] ?? hostName(href), href });
+		last = end;
+	}
+	if (last < text.length) out.push({ text: text.slice(last) });
+	return out;
+}
+
+/** A note as one line of plain text (links become their label), for card previews. */
+export function plainLine(text: string): string {
+	return textParts(text.split('\n')[0])
+		.map((p) => p.text)
+		.join('')
+		.trim();
+}

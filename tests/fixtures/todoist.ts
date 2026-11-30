@@ -1,5 +1,10 @@
 // Fake Todoist data shaped like the v1 API, for sync tests.
-import type { TodoistSection, TodoistSource, TodoistTask } from '../../src/lib/server/todoist';
+import type {
+	TodoistSection,
+	TodoistSource,
+	TodoistComment,
+	TodoistTask
+} from '../../src/lib/server/todoist';
 
 export const PROJECT_ID = '6hRR4gXPcqj5Jm3w';
 
@@ -93,7 +98,11 @@ export const tasks: TodoistTask[] = [
 ];
 
 export function fakeSource(
-	overrides: Partial<{ sections: TodoistSection[]; tasks: TodoistTask[] }> = {}
+	overrides: Partial<{
+		sections: TodoistSection[];
+		tasks: TodoistTask[];
+		comments: TodoistComment[] | Error;
+	}> = {}
 ): TodoistSource {
 	const s = overrides.sections ?? sections;
 	const t = overrides.tasks ?? tasks;
@@ -106,6 +115,11 @@ export function fakeSource(
 		},
 		async listTasks(projectId) {
 			return projectId === PROJECT_ID ? t : [];
+		},
+		async listComments() {
+			const c = overrides.comments ?? [];
+			if (c instanceof Error) throw c;
+			return c;
 		}
 	};
 }

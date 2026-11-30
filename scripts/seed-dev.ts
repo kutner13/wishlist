@@ -303,7 +303,7 @@ const items: SeedItem[] = [
 ];
 
 const sql: string[] = [
-	'DELETE FROM todoist_outbox; DELETE FROM purchases; DELETE FROM offers; DELETE FROM items; DELETE FROM sync_runs;',
+	'DELETE FROM todoist_outbox; DELETE FROM purchases; DELETE FROM offers; DELETE FROM item_comments; DELETE FROM items; DELETE FROM sync_runs;',
 	"UPDATE people SET todoist_section_id = CASE id WHEN 1 THEN 's-kev' WHEN 2 THEN 's-casey' WHEN 3 THEN 's-robbie' WHEN 4 THEN 's-logan' WHEN 5 THEN 's-family' END;",
 	`INSERT INTO sync_runs (kind, started_at, finished_at, ok, detail) VALUES ('todoist', ${q(iso(0, 0.2))}, ${q(iso(0, 0.2))}, 1, '{"upserted":${items.length}}');`,
 	`INSERT INTO sync_runs (kind, started_at, finished_at, ok, detail) VALUES ('pages', ${q(iso(2))}, ${q(iso(2))}, 1, '{"checked":4,"imagesStored":0,"offersWritten":3,"errors":[]}');`,
@@ -343,6 +343,11 @@ for (const it of items) {
 				.join(', ') +
 			');'
 	);
+	if (it.task === 'r1' || it.name.startsWith('LEGO Technic')) {
+		sql.push(
+			`INSERT INTO item_comments (item_id, todoist_comment_id, content, posted_at) VALUES (${id}, 'c-${it.task}', ${q('He already has the red one, so blue or green please! Like this: https://www.lego.com/en-us/themes/technic')}, ${q(iso(1))});`
+		);
+	}
 	const offers = it.offers ?? [];
 	const best = offers.filter((o) => o.price !== null).sort((a, b) => a.price! - b.price!)[0];
 	for (const o of offers) {

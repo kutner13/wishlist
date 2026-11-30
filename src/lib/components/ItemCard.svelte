@@ -1,8 +1,14 @@
 <script lang="ts">
-	import { categoryLabel, formatPrice } from '#lib/format';
+	import { categoryLabel, formatPrice, plainLine } from '#lib/format';
 	import type { ItemView } from '#lib/types';
-	let { item, href }: { item: ItemView; href: string } = $props();
+	let {
+		item,
+		href,
+		showCategory = true
+	}: { item: ItemView; href: string; showCategory?: boolean } = $props();
 	const partial = $derived(item.qty > 1 && item.purchasedCount > 0 && !item.purchased);
+	/** First line of the notes (or of the latest comment), as a hint of which one they want. */
+	const hint = $derived(plainLine(item.notes || (item.comments.at(-1)?.content ?? '')));
 </script>
 
 <a class="card" class:purchased={item.purchased} {href} data-sveltekit-noscroll>
@@ -15,37 +21,29 @@
 	</div>
 	<div class="body">
 		<h3 class="name">{item.name}</h3>
-		{#if item.desireLabel}
-			<span class="want d{item.desire}">{item.desireLabel}</span>
-		{/if}
-		<div class="meta">
-			{#if item.headlinePriceCents !== null}
-				<span class="price">
-					{#if item.headlineIsEstimate}~{/if}{formatPrice(item.headlinePriceCents)}
-					{#if item.headlineIsEstimate}<small>about</small>{/if}
-				</span>
-			{:else}
-				<span class="price none">—</span>
+		{#if hint}<p class="hint">{hint}</p>{/if}
+		<div class="tags">
+			{#if item.purchased}
+				<span class="pill bought">Already bought</span>
+			{:else if partial}
+				<span class="pill partial">{item.purchasedCount} of {item.qty} bought</span>
 			{/if}
-			{#if item.categories.length}
+			{#if item.desireLabel}
+				<span class="want d{item.desire}">{item.desireLabel}</span>
+			{/if}
+			{#if showCategory && item.categories.length}
 				<span class="cat">{categoryLabel(item.categories[0])}</span>
 			{/if}
 		</div>
 		<div class="foot">
-			<span class="best">
-				{#if item.bestOffer && item.bestOffer.priceCents !== null}
-					Best price <b>{formatPrice(item.bestOffer.priceCents)}</b> at {item.bestOffer.store}
-				{:else}
-					<span class="muted">No price found yet</span>
-				{/if}
-			</span>
-			{#if item.purchased}
-				<span class="pill bought">Purchased</span>
-			{:else if partial}
-				<span class="pill partial">{item.purchasedCount} of {item.qty} purchased</span>
-			{:else}
-				<span class="pill avail">Available</span>
+			{#if item.bestOffer && item.bestOffer.priceCents !== null}
+				<span class="price">{formatPrice(item.bestOffer.priceCents)}</span>
+				<span class="at">at {item.bestOffer.store}</span>
+			{:else if item.headlinePriceCents !== null}
+				<span class="at">About</span>
+				<span class="price">{formatPrice(item.headlinePriceCents)}</span>
 			{/if}
+			<span class="more" aria-hidden="true">Details ›</span>
 		</div>
 	</div>
 </a>
@@ -66,8 +64,11 @@
 	.card:hover {
 		transform: translateY(-1px);
 	}
+	.card:active {
+		transform: scale(0.99);
+	}
 	.card.purchased {
-		opacity: 0.55;
+		opacity: 0.6;
 	}
 	.card.purchased .name {
 		text-decoration: line-through;
@@ -81,56 +82,63 @@
 	.body {
 		display: flex;
 		flex-direction: column;
-		gap: 5px;
+		gap: 6px;
 		min-width: 0;
 	}
 	.name {
 		margin: 0;
 		font-family: var(--serif);
 		font-weight: 600;
-		font-size: 19px;
+		font-size: 20px;
 		line-height: 1.15;
 		letter-spacing: -0.01em;
 		overflow-wrap: anywhere;
 	}
-	.want {
-		align-self: flex-start;
-	}
-	.meta {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-		margin-top: 2px;
-	}
-	.price {
-		font-family: var(--serif);
-		font-size: 18px;
-		font-weight: 600;
+	.hint {
+		margin: 0;
+		font-size: 14px;
+		color: var(--ink-2);
 		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
-	.price.none {
-		color: var(--ink-3);
+	.tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		align-items: center;
 	}
-	.price small {
-		font-family: var(--sans);
-		font-size: 11px;
-		font-weight: 500;
-		color: var(--ink-3);
-		margin-left: 4px;
+	.tags:empty {
+		display: none;
 	}
 	.foot {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-		font-size: 12px;
+		align-items: baseline;
+		gap: 6px;
+		margin-top: auto;
+		padding-top: 2px;
+		font-size: 14px;
 		color: var(--ink-2);
-		margin-top: 2px;
-		flex-wrap: wrap;
 	}
-	.foot b {
+	.price {
+		font-family: var(--serif);
+		font-size: 20px;
+		font-weight: 600;
 		color: var(--ink);
+		white-space: nowrap;
+	}
+	.at {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.more {
+		margin-left: auto;
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--accent-deep);
+		white-space: nowrap;
 	}
 	@media (max-width: 360px) {
 		.card {

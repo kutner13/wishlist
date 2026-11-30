@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
-	import { categoryLabel, formatPrice, longDate, shortUrl, timeAgo } from '#lib/format';
+	import { categoryLabel, formatPrice, hostName, noteDate, textParts, timeAgo } from '#lib/format';
 	import { listName } from '#lib/people';
 	import { onMount } from 'svelte';
 
@@ -12,8 +12,21 @@
 	const canUndo = $derived(item.purchasedCount > 0);
 	const needsConfirm = $derived(form?.action === 'undo' && form?.needsConfirm === true);
 	const justMarked = $derived(form?.action === 'purchase' && form?.ok === true);
+	const remaining = $derived(Math.max(0, item.qty - item.purchasedCount));
+	/** Where each "where to buy" row leads: its own link, or the product page it was read from. */
+	const offerHref = (o: { url: string | null; source: string }) =>
+		o.url ?? (o.source === 'page' ? item.productUrl : null);
+	/** The product link gets its own button only when no row above already goes there. */
+	const showProductLink = $derived(
+		Boolean(item.productUrl) && !item.offers.some((o) => offerHref(o) === item.productUrl)
+	);
 	let busy = $state(false);
 	let sheet = $state<HTMLElement | null>(null);
+	let thanks = $state<HTMLElement | null>(null);
+	// The confirmation sits below the store list; bring it into view once it appears.
+	$effect(() => {
+		thanks?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+	});
 
 	function close() {
 		goto(listHref, { reset: false });
@@ -56,18 +69,22 @@
 		tabindex="-1"
 		bind:this={sheet}
 	>
-		<div class="grab" aria-hidden="true"></div>
-		<a
-			class="close-link"
-			href={listHref}
-			data-sveltekit-noscroll
-			onclick={(e) => {
-				e.preventDefault();
-				close();
-			}}>‹ Back to {listName(data.person)}</a
-		>
+		<div class="bar">
+			<a
+				class="close-link"
+				href={listHref}
+				data-sveltekit-noscroll
+				onclick={(e) => {
+					e.preventDefault();
+					close();
+				}}>‹ Back to {listName(data.person)}</a
+			>
+			<button class="x" type="button" aria-label="Close" onclick={close}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+			</button>
+		</div>
 
-		<div class="pic hero">
+		<div class="pic hero" class:empty={!item.imageUrl}>
 			{#if item.imageUrl}
 				<img src={item.imageUrl} alt="" />
 			{:else}
@@ -77,87 +94,112 @@
 
 		<h2 id="item-title" class="name">{item.name}</h2>
 		<div class="line">
+			{#if item.purchased}
+				<span class="pill bought">Already bought</span>
+			{:else if partial}
+				<span class="pill partial">{item.purchasedCount} of {item.qty} bought</span>
+			{/if}
 			{#if item.desireLabel}<span class="want d{item.desire}">{item.desireLabel}</span>{/if}
 			{#each item.categories as c (c)}<span class="cat">{categoryLabel(c)}</span>{/each}
-			{#if item.purchased}
-				<span class="pill bought">Purchased</span>
-			{:else if partial}
-				<span class="pill partial">{item.purchasedCount} of {item.qty} purchased</span>
-			{:else}
-				<span class="pill avail">Available</span>
-			{/if}
-			{#if item.aboutPriceCents !== null}
-				<span class="about">~{formatPrice(item.aboutPriceCents)}</span>
-			{/if}
 		</div>
 
+		{#snippet rich(text: string)}
+			{#each textParts(text) as part, i (i)}{#if part.href}<a
+						href={part.href}
+						target="_blank"
+						rel="noopener noreferrer nofollow">{part.text}</a
+					>{:else}{part.text}{/if}{/each}
+		{/snippet}
 		{#if item.notes}
-			<p class="notes">{item.notes}</p>
+			<p class="notes">{@render rich(item.notes)}</p>
 		{/if}
-		{#if item.size || item.color}
+		{#each item.comments as c (c.id)}
+			<div class="comment">
+				<p>{@render rich(c.content)}</p>
+				<span>Added {noteDate(c.postedAt)}</span>
+			</div>
+		{/each}
+		{#if item.size || item.color || item.qty > 1}
 			<p class="details">
 				{#if item.size}<span><b>Size</b> {item.size}</span>{/if}
 				{#if item.color}<span><b>Color</b> {item.color}</span>{/if}
-			</p>
-		{/if}
-		{#if item.enrichedAt}
-			<p class="enriched muted small">
-				Link and details added automatically on {longDate(item.enrichedAt)}
-			</p>
-		{/if}
-		{#if item.productUrl}
-			<p class="link">
-				<a href={item.productUrl} target="_blank" rel="noopener noreferrer nofollow"
-					>{shortUrl(item.productUrl)} ↗</a
-				>
+				{#if item.qty > 1}<span><b>Would like</b> {item.qty}</span>{/if}
 			</p>
 		{/if}
 
 		<div class="offers">
-			<div class="hd">
-				Where to buy
-				<span
-					>{item.offers.length === 0
-						? 'no prices yet'
-						: `${item.offers.length} ${item.offers.length === 1 ? 'offer' : 'offers'} · no affiliate links`}</span
-				>
-			</div>
+			<div class="hd">Where to buy</div>
 			{#if item.offers.length === 0}
 				<div class="offer none">
-					{#if item.productUrl}Use the product link above; a price check runs daily.{:else}No link
-						yet. Ask the owner, or search for it by name.{/if}
+					{#if item.aboutPriceCents !== null}
+						Should be about <b>{formatPrice(item.aboutPriceCents)}</b>.
+					{/if}
+					{#if item.productUrl}
+						We haven’t found a price yet – the link below has the exact one.
+					{:else}
+						No link for this one yet – searching for it by name should find it.
+					{/if}
 				</div>
 			{/if}
 			{#each item.offers as o (o.id)}
-				<div class="offer" class:best={o.isBest}>
+				{@const href = offerHref(o)}
+				<svelte:element
+					this={href ? 'a' : 'div'}
+					class="offer"
+					class:best={o.isBest}
+					href={href ?? undefined}
+					target={href ? '_blank' : undefined}
+					rel={href ? 'noopener noreferrer nofollow' : undefined}
+				>
 					<div class="store">
-						{#if o.url}<a href={o.url} target="_blank" rel="noopener noreferrer nofollow"
-								>{o.store}</a
-							>{:else}{o.store}{/if}
-						{#if o.isBest}<span class="tag">Best</span>{/if}
+						{o.store}
+						{#if o.isBest && item.offers.length > 1}<span class="tag">Best price</span>{/if}
 					</div>
 					<div class="p">
-						{#if o.priceCents !== null}{formatPrice(o.priceCents, o.currency)}{:else}<span
-								class="muted">link</span
-							>{/if}
+						{#if o.priceCents !== null}{formatPrice(o.priceCents, o.currency)}{/if}
+						{#if href}<span class="go" aria-hidden="true">›</span>{/if}
 					</div>
 					<div class="when">
-						checked {timeAgo(o.fetchedAt)} · {o.source === 'page'
-							? 'product page'
-							: o.source === 'claude'
-								? 'price routine'
-								: 'added by owner'}
+						{href ? 'Tap to open the store · price' : 'Price'} checked {timeAgo(o.fetchedAt)}
 					</div>
-				</div>
+				</svelte:element>
 			{/each}
 		</div>
 
-		{#if item.purchased && item.boughtInTodoist && item.purchasedCount === 0}
-			<button class="btn done" type="button" disabled>Purchased ✓</button>
-			<p class="todoist-note">Marked as bought by the owner.</p>
+		{#if showProductLink && item.productUrl}
+			<a
+				class="btn ghost product"
+				href={item.productUrl}
+				target="_blank"
+				rel="noopener noreferrer nofollow">See the exact one at {hostName(item.productUrl)} ↗</a
+			>
+		{/if}
+		{#if item.enrichedAt && item.productUrl}
+			<p class="fine">We found this link automatically – check it matches the description.</p>
+		{/if}
+
+		{#if justMarked}
+			<div class="thanks" role="status" bind:this={thanks}>
+				<div class="tick" aria-hidden="true">
+					<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+				</div>
+				<div>
+					<b>Thank you!</b>
+					{#if item.purchased}
+						It’s marked as bought, so nobody else will get the same thing.
+					{:else}
+						Got it – {remaining} more still wanted.
+					{/if}
+				</div>
+			</div>
 		{:else if item.purchased}
-			<button class="btn done" type="button" disabled>Purchased ✓</button>
-		{:else}
+			<div class="taken" role="status">
+				<b>Someone already has this one covered.</b>
+				There’s plenty more on {listName(data.person)}.
+			</div>
+		{/if}
+
+		{#if !item.purchased}
 			<form
 				method="post"
 				action="?/purchase"
@@ -169,10 +211,29 @@
 					};
 				}}
 			>
-				<button class="btn" type="submit" disabled={busy}>
-					{#if partial}Mark another purchased{:else}Mark purchased{/if}
+				<button class="btn buy" type="submit" disabled={busy}>
+					{#if busy}Saving…{:else if partial}I bought another one{:else}I bought this{/if}
 				</button>
 			</form>
+			{#if form?.action === 'purchase' && form?.ok === false}
+				<p class="fine warn">Someone else just marked this one as bought.</p>
+			{:else if !justMarked}
+				<p class="fine">
+					Tap after you’ve bought it, so nobody else gets the same thing. No sign-in, and no one
+					sees who bought it.
+				</p>
+			{/if}
+		{:else}
+			<a
+				class="btn"
+				class:quiet={!justMarked}
+				href={listHref}
+				data-sveltekit-noscroll
+				onclick={(e) => {
+					e.preventDefault();
+					close();
+				}}>Back to {listName(data.person)}</a
+			>
 		{/if}
 
 		{#if canUndo}
@@ -180,35 +241,29 @@
 				{#if needsConfirm}
 					<form method="post" action="?/undo" use:enhance class="confirm">
 						<input type="hidden" name="confirm" value="1" />
-						<p>Did someone buy this by mistake? This was marked from another device.</p>
-						<button class="btn ghost" type="submit">Yes, release it</button>
+						<p>
+							Someone else marked this as bought. Only undo it if you’re sure it wasn’t actually
+							bought.
+						</p>
+						<button class="btn ghost" type="submit">Yes, put it back on the list</button>
 						<a
-							href={listHref ? `${data.base}/${data.person.slug}/${item.id}${data.search}` : ''}
+							href="{data.base}/{data.person.slug}/{item.id}{data.search}"
 							class="cancel"
-							data-sveltekit-noscroll>Keep it marked</a
+							data-sveltekit-noscroll>Leave it as bought</a
 						>
 					</form>
 				{:else}
 					<form method="post" action="?/undo" use:enhance>
-						{#if item.purchasedCount > 0}
-							Marked {justMarked ? 'just now' : timeAgo(data.lastMarkedAt)} ·
+						{#if justMarked || data.ownMark}
+							Tapped by mistake?
+						{:else}
+							Marked as bought {timeAgo(data.lastMarkedAt)}. A mistake?
 						{/if}
 						<button class="linkbtn" type="submit">Undo</button>
 					</form>
 				{/if}
 			</div>
 		{/if}
-
-		<p class="todoist-note">
-			{#if justMarked}
-				Saved. Todoist gets the @bought label in the background; if that fails it retries – you're
-				done either way.
-			{:else if form?.action === 'purchase' && form?.ok === false}
-				Someone else already marked this one.
-			{:else}
-				No name, no sign-in. The owner will see it marked bought in Todoist.
-			{/if}
-		</p>
 	</div>
 </div>
 
@@ -217,15 +272,29 @@
 	.sheet {
 		background: var(--surface);
 		border-radius: var(--radius);
-		padding: 10px var(--gutter) 20px;
+		padding: 0 var(--gutter) 20px;
 		max-width: 720px;
 		margin: 16px auto 32px;
 		box-shadow: var(--shadow);
 		outline: none;
 	}
 	.scrim,
-	.grab {
+	.x {
 		display: none;
+	}
+	/* Stays in view while the sheet scrolls, so the way out is always visible. */
+	.bar {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin: 0 calc(-1 * var(--gutter)) 4px;
+		padding: 8px 10px 8px var(--gutter);
+		min-height: 60px;
+		background: var(--surface);
 	}
 	:global(html.js) .scrim-wrap {
 		position: fixed;
@@ -253,16 +322,28 @@
 		animation: rise 0.2s ease-out;
 		padding-bottom: max(20px, env(safe-area-inset-bottom));
 	}
-	:global(html.js) .grab {
-		display: block;
-		width: 40px;
-		height: 5px;
-		border-radius: 3px;
-		background: var(--line);
-		margin: 2px auto 10px;
+	:global(html.js) .x {
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
+		border: 0;
+		background: var(--surface-2);
+		color: var(--ink);
+		cursor: pointer;
+		flex: 0 0 auto;
 	}
-	:global(html.js) .close-link {
-		display: none;
+	:global(html.js) .x:hover {
+		background: var(--line);
+	}
+	.x svg {
+		width: 20px;
+		height: 20px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.5;
+		stroke-linecap: round;
 	}
 	@media (min-width: 720px) {
 		:global(html.js) .scrim-wrap {
@@ -285,24 +366,38 @@
 			opacity: 0;
 		}
 	}
+	@keyframes pop {
+		from {
+			transform: scale(0.4);
+			opacity: 0;
+		}
+		60% {
+			transform: scale(1.15);
+		}
+	}
 	.close-link {
 		display: inline-block;
-		font-size: 13px;
+		font-size: 15px;
+		font-weight: 500;
 		color: var(--ink-2);
 		text-decoration: none;
-		margin: 6px 0 10px;
+		padding: 10px 8px 10px 0;
 	}
 	.hero {
-		height: 180px;
+		height: 220px;
 		border-radius: 14px;
+	}
+	/* No photo yet: keep the placeholder small so the details and button stay in view. */
+	.hero.empty {
+		height: 88px;
 	}
 	.name {
 		font-family: var(--serif);
 		font-weight: 600;
-		font-size: 24px;
+		font-size: 26px;
 		line-height: 1.15;
 		letter-spacing: -0.01em;
-		margin: 12px 0 6px;
+		margin: 14px 0 8px;
 		overflow-wrap: anywhere;
 	}
 	.line {
@@ -312,86 +407,94 @@
 		flex-wrap: wrap;
 		margin: 4px 0;
 	}
-	.about {
-		margin-left: auto;
-		font-family: var(--serif);
-		font-size: 15px;
-		color: var(--ink-2);
-	}
 	.notes {
-		font-size: 14px;
-		color: var(--ink-2);
-		margin: 8px 0;
+		font-size: 16px;
+		color: var(--ink);
+		margin: 10px 0;
 		white-space: pre-line;
 		overflow-wrap: anywhere;
 	}
+	.notes a,
+	.comment a {
+		font-weight: 600;
+	}
+	.comment {
+		border-left: 3px solid var(--line);
+		padding: 2px 0 2px 12px;
+		margin: 10px 0;
+	}
+	.comment p {
+		margin: 0;
+		font-size: 16px;
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+	.comment span {
+		font-size: 13px;
+		color: var(--ink-3);
+	}
 	.details {
 		display: flex;
-		gap: 14px;
+		gap: 6px 16px;
 		flex-wrap: wrap;
-		font-size: 13px;
+		font-size: 15px;
 		color: var(--ink-2);
-		margin: 4px 0;
+		margin: 6px 0;
 	}
 	.details b {
 		color: var(--ink);
 		font-weight: 600;
 	}
-	.enriched {
-		margin: 4px 0;
-	}
-	.link {
-		font-size: 13px;
-		margin: 6px 0;
-		overflow-wrap: anywhere;
-	}
 	.offers {
 		border: 1px solid var(--line);
 		border-radius: var(--radius-sm);
-		margin: 12px 0 14px;
+		margin: 16px 0 12px;
 		overflow: hidden;
 	}
 	.offers .hd {
-		display: flex;
-		justify-content: space-between;
-		gap: 8px;
-		font-size: 12px;
+		font-size: 14px;
 		font-weight: 700;
-		padding: 8px 12px;
+		padding: 10px 14px;
 		background: var(--surface-2);
 		border-bottom: 1px solid var(--line);
-	}
-	.offers .hd span {
-		font-weight: 500;
-		color: var(--ink-3);
-		text-align: right;
 	}
 	.offer {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		gap: 2px 10px;
-		padding: 9px 12px;
+		padding: 12px 14px;
+		min-height: 60px;
 		border-top: 1px solid var(--surface-2);
-		font-size: 13px;
+		font-size: 16px;
 		align-items: center;
+		color: inherit;
+		text-decoration: none;
 	}
 	.offer:first-of-type {
 		border-top: 0;
 	}
+	a.offer:hover {
+		background: var(--surface-2);
+	}
 	.offer.none {
 		display: block;
+		font-size: 15px;
 		color: var(--ink-2);
+	}
+	.offer.none b {
+		color: var(--ink);
 	}
 	.offer .store {
 		font-weight: 600;
 		grid-column: 1;
 		grid-row: 1;
+		overflow-wrap: anywhere;
 	}
-	.offer .store a {
-		color: inherit;
+	a.offer .store {
+		color: var(--accent-deep);
 	}
 	.offer .when {
-		font-size: 11px;
+		font-size: 13px;
 		color: var(--ink-3);
 		grid-column: 1;
 		grid-row: 2;
@@ -399,47 +502,128 @@
 	.offer .p {
 		font-family: var(--serif);
 		font-weight: 600;
-		font-size: 17px;
+		font-size: 20px;
 		grid-column: 2;
 		grid-row: 1 / span 2;
 		text-align: right;
+		white-space: nowrap;
 	}
-	.offer.best {
-		background: var(--accent-soft);
+	.offer .go {
+		font-family: var(--sans);
+		font-weight: 400;
+		font-size: 22px;
+		color: var(--accent-deep);
+		margin-left: 6px;
+	}
+	.offer.best,
+	a.offer.best:hover {
+		background: var(--green-soft);
 	}
 	.tag {
-		font-size: 10px;
-		background: var(--accent);
+		font-size: 12px;
+		font-weight: 600;
+		background: var(--green);
 		color: #fff;
-		border-radius: 4px;
-		padding: 1px 5px;
+		border-radius: 5px;
+		padding: 2px 7px;
 		margin-left: 6px;
 		vertical-align: middle;
+		white-space: nowrap;
+	}
+	.product {
+		margin-bottom: 8px;
+		overflow-wrap: anywhere;
+	}
+	.fine {
+		font-size: 13px;
+		color: var(--ink-2);
+		text-align: center;
+		margin: 10px 4px 0;
+	}
+	.fine.warn {
+		color: var(--danger);
+		font-weight: 600;
+	}
+	.buy {
+		margin-top: 16px;
+		font-size: 18px;
+		padding: 18px;
+	}
+	.thanks,
+	.taken {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		border-radius: var(--radius-sm);
+		padding: 14px;
+		margin: 16px 0 12px;
+		font-size: 15px;
+	}
+	.thanks {
+		background: var(--green-soft);
+		color: #1f4a30;
+	}
+	.taken {
+		display: block;
+		background: var(--surface-2);
+		color: var(--ink-2);
+	}
+	.thanks b,
+	.taken b {
+		display: block;
+		font-size: 17px;
+		color: var(--ink);
+	}
+	.tick {
+		flex: 0 0 auto;
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
+		background: var(--green);
+		display: grid;
+		place-items: center;
+		animation: pop 0.35s ease-out;
+	}
+	.tick svg {
+		width: 24px;
+		height: 24px;
+		fill: none;
+		stroke: #fff;
+		stroke-width: 3;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.btn.quiet {
+		background: var(--surface);
+		color: var(--ink);
+		border: 1px solid var(--line);
+	}
+	.btn.quiet:hover {
+		background: var(--surface-2);
 	}
 	.undo {
 		text-align: center;
-		font-size: 13px;
-		margin-top: 10px;
+		font-size: 14px;
+		margin-top: 12px;
 		color: var(--ink-2);
+	}
+	.undo .linkbtn {
+		padding: 8px 4px;
+		font-weight: 600;
 	}
 	.confirm {
 		background: var(--amber-soft);
 		border-radius: var(--radius-sm);
-		padding: 12px;
+		padding: 14px;
 		display: grid;
-		gap: 8px;
+		gap: 10px;
 	}
 	.confirm p {
 		margin: 0;
 		color: var(--amber-ink);
 	}
 	.confirm .cancel {
-		font-size: 13px;
-	}
-	.todoist-note {
-		font-size: 11px;
-		color: var(--ink-3);
-		text-align: center;
-		margin: 10px 0 0;
+		font-size: 15px;
+		padding: 6px;
 	}
 </style>

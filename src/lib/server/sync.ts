@@ -3,12 +3,18 @@
 // Subtasks keep their parent's id; whether a parent is shown (no active children) and what
 // category a child inherits are decided at read time in queries.ts, so they stay right when
 // children are completed or deleted.
-import { PEOPLE, TODOIST_PROJECT_NAME } from '#lib/config';
+import {
+	OUTBOX_COMMENT_ARCHIVED,
+	OUTBOX_COMMENT_PURCHASED,
+	OUTBOX_COMMENT_UNDONE,
+	PEOPLE,
+	TODOIST_PROJECT_NAME
+} from '#lib/config';
 import { hostnameOf, parseTask, productKey } from '#lib/parse';
 import { mapSections } from '#lib/people';
 import type { Db } from './db';
 import { dropStalePageOffers, recomputeBest } from './offers';
-import type { TodoistSource } from './todoist';
+import type { TodoistSource, TodoistTask } from './todoist';
 
 export interface SyncSummary {
 	projectId: string;
@@ -16,6 +22,10 @@ export interface SyncSummary {
 	tasksSeen: number;
 	upserted: number;
 	removed: number;
+	/** Task comments now shown on items. */
+	comments: number;
+	/** Set when the comments could not be read; the ones already stored are kept. */
+	commentsError?: string;
 }
 
 export class SyncError extends Error {}
@@ -46,6 +56,8 @@ export async function syncFromTodoist(
 
 	const tasks = await todoist.listTasks(projectId);
 	const seen = new Set<string>();
+	/** Todoist task id -> item id, for attaching comments. */
+	const itemIds = new Map<string, number>();
 	let upserted = 0;
 	for (const task of tasks) {
 		if (task.checked) continue;
@@ -108,6 +120,7 @@ export async function syncFromTodoist(
 			);
 			itemId = r.lastRowId;
 		}
+		itemIds.set(task.id, itemId);
 		await syncManualOffers(db, itemId, parsed.extraUrls, now);
 	}
 
@@ -131,13 +144,77 @@ export async function syncFromTodoist(
 	// Belt and braces for the link-change branch above: no page price may outlive its link.
 	await dropStalePageOffers(db);
 
+	const comments = await syncComments(db, todoist, tasks, itemIds);
+
 	return {
 		projectId,
 		sectionsMatched: sectionMap.size,
 		tasksSeen: tasks.length,
 		upserted,
-		removed
+		removed,
+		...comments
 	};
+}
+
+/** Comments the site writes itself when a gift is marked or released; never shown to guests. */
+const OWN_COMMENTS = new Set([
+	OUTBOX_COMMENT_PURCHASED,
+	OUTBOX_COMMENT_UNDONE,
+	OUTBOX_COMMENT_ARCHIVED
+]);
+
+/**
+ * Mirrors Todoist task comments onto their items. A failure to read them never fails the
+ * sync: the comments already stored stay as they are and the error is reported in the summary.
+ */
+async function syncComments(
+	db: Db,
+	todoist: TodoistSource,
+	tasks: TodoistTask[],
+	itemIds: Map<string, number>
+): Promise<{ comments: number; commentsError?: string }> {
+	// Skip the request when Todoist says no synced task has a comment.
+	const anyComments = tasks.some(
+		(t) =>
+			itemIds.has(t.id) && (t.note_count === undefined || t.note_count === null || t.note_count > 0)
+	);
+	let all: Awaited<ReturnType<TodoistSource['listComments']>> = [];
+	if (anyComments) {
+		try {
+			all = await todoist.listComments();
+		} catch (e) {
+			return { comments: 0, commentsError: (e as Error).message ?? String(e) };
+		}
+	}
+	const wanted = all.filter(
+		(c) =>
+			!c.is_deleted &&
+			itemIds.has(c.item_id) &&
+			c.content.trim() !== '' &&
+			!OWN_COMMENTS.has(c.content.trim())
+	);
+	const keep = new Set(wanted.map((c) => c.id));
+	const stored = await db.all<{ id: number; todoist_comment_id: string }>(
+		'SELECT id, todoist_comment_id FROM item_comments'
+	);
+	for (const row of stored) {
+		if (!keep.has(row.todoist_comment_id)) {
+			await db.run('DELETE FROM item_comments WHERE id = ?', row.id);
+		}
+	}
+	for (const c of wanted) {
+		await db.run(
+			`INSERT INTO item_comments (item_id, todoist_comment_id, content, posted_at)
+			 VALUES (?, ?, ?, ?)
+			 ON CONFLICT(todoist_comment_id) DO UPDATE SET
+			 item_id = excluded.item_id, content = excluded.content, posted_at = excluded.posted_at`,
+			itemIds.get(c.item_id)!,
+			c.id,
+			c.content.trim(),
+			c.posted_at
+		);
+	}
+	return { comments: wanted.length };
 }
 
 /** Same product link, tracking codes aside (null equals only null). */
