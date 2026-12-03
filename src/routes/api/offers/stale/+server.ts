@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { cleanUrl, displayName } from '#lib/parse';
 import { requireOffersKey } from '#lib/server/api-auth';
 import { db } from '#lib/server/env';
 import type { RequestHandler } from './$types';
@@ -16,9 +17,11 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		product_url: string | null;
 		notes: string;
 		about_price_cents: number | null;
+		title: string | null;
+		page_title: string | null;
 		last_claude_offer_at: string | null;
 	}>(
-		`SELECT i.id, i.todoist_task_id, p.slug AS person, i.name, i.product_url, i.notes, i.about_price_cents,
+		`SELECT i.id, i.todoist_task_id, p.slug AS person, i.name, i.product_url, i.notes, i.about_price_cents, i.title, i.page_title,
 		   (SELECT MAX(fetched_at) FROM offers o WHERE o.item_id = i.id AND o.source = 'claude') AS last_claude_offer_at
 		 FROM items i JOIN people p ON p.id = i.person_id
 		 WHERE i.removed_at IS NULL AND i.hidden = 0 AND i.bought_in_todoist = 0
@@ -27,5 +30,11 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		 ORDER BY i.desire, i.id`,
 		cutoff
 	);
-	return json({ days, items: rows });
+	// The routine searches stores by name, so it gets the readable one, not a bare link.
+	const items = rows.map(({ title, page_title, ...r }) => ({
+		...r,
+		product_url: r.product_url && cleanUrl(r.product_url),
+		name: displayName(r.name, [title, page_title], r.product_url)
+	}));
+	return json({ days, items });
 };
