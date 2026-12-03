@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { displayName } from '#lib/parse';
 import { db, secret } from '#lib/server/env';
 import { loadHealth } from '#lib/server/health';
 import { runFullSync, runOutboxDrain, runPageRefresh } from '#lib/server/jobs';
@@ -17,13 +18,16 @@ interface PurchasedRow {
 	pending_writes: number;
 	failed_writes: number;
 	last_error: string | null;
+	title: string | null;
+	page_title: string | null;
+	product_url: string | null;
 }
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const d = db();
 	const [people, health] = await Promise.all([loadPersonSummaries(d), loadHealth(d)]);
 	const purchased = await d.all<PurchasedRow>(
-		`SELECT i.id AS item_id, i.name, i.qty, p.name AS person, i.bought_in_todoist,
+		`SELECT i.id AS item_id, i.name, i.title, i.page_title, i.product_url, i.qty, p.name AS person, i.bought_in_todoist,
 		   MAX(pu.created_at) AS marked_at, COUNT(pu.id) AS count,
 		   (SELECT COUNT(*) FROM todoist_outbox o WHERE o.item_id = i.id AND o.done_at IS NULL) AS pending_writes,
 		   (SELECT COUNT(*) FROM todoist_outbox o WHERE o.item_id = i.id AND o.done_at IS NULL AND o.attempts > 0) AS failed_writes,
@@ -37,7 +41,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 		who: locals.adminEmail,
 		people,
 		health,
-		purchased,
+		purchased: purchased.map((r) => ({
+			...r,
+			name: displayName(r.name, [r.title, r.page_title], r.product_url)
+		})),
 		guestSlug: secret('GUEST_SLUG'),
 		todoistConfigured: Boolean(secret('TODOIST_TOKEN'))
 	};

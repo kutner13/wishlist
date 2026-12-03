@@ -26,8 +26,10 @@ Do this:
    Family there.
 2. List active tasks in the five sections. Skip tasks that are completed, carry
    the label `bought` or `hidden`, are named "Profile…", or whose description
-   already contains `enriched:`. Also skip tasks created in the last 2 hours
-   (the owner may still be editing). Take at most 20.
+   already contains `enriched:`, except a task whose name is only a link (see
+   step 4a), which is always handled. Also skip tasks created in the last 2 hours
+   (the owner may still be editing). Take at most 20. `pending_url` lists the
+   candidates; `name_is_link: true` marks a task whose name is only a link.
 3. For each remaining task, using the task name, the owner's notes, and the
    person's profile, web-search for the single most sensible product page.
    Prefer the brand's own site, then a major retailer. For non-product wishes
@@ -40,16 +42,38 @@ Do this:
    - `size: …` and/or `color: …` when the profile makes them clear
    - `price: <whole dollars>` (typical price, or a range like 80-120)
    - `enriched: <today YYYY-MM-DD>`; add ` (unsure)` if you had to guess.
-   Never change the task name, never delete or rewrite existing text, never
-   set due dates or priority. Labels only as step 6 allows.
+   Never change the task name (except as step 4a says), never delete or rewrite
+   existing text, never set due dates or priority. Labels only as step 6 allows.
+
+4a. Link-named tasks. When a task's name is only a web link (someone shared a
+   product from their phone, e.g. `https://www.etsy.com/listing/…?ref=share_ios_native_control`
+   or `https://a.co/d/…`), open the link (or web-search it) to learn what the product is, then:
+   - Rename the task to a short product name, under 60 characters, the way a person
+     would write it on a list ("Fireheart bookshelf dragon", "Yeti 20 oz tumbler").
+     No store name, no link, no emoji.
+   - Make the link the FIRST line of the description, cleaned of tracking bits
+     (drop `?ref=…`, `utm_…` and the like, and Amazon's `/ref=…` tail; keep anything
+     that picks a size or variant). If the description already has text, put the
+     link above it after re-reading the task; delete nothing else.
+   - If the description has no `enriched:` line yet, also do step 4. If it has
+     one, only rename and move the link.
+   - Only ever rename a task whose whole name is a link. A name a person typed,
+     even with a link in it, stays exactly as it is.
+   - Always also post the product's `title` and `image_url` as step 5 says, so the
+     site shows the right name and photo even before the next Todoist sync.
 5. If SITE_URL and OFFERS_API_KEY are set, for each enriched item also POST to
    `{SITE_URL}/api/offers` with `Authorization: Bearer {OFFERS_API_KEY}` and
    body `{"items":[{"todoist_task_id":"<id>","offers":[{"store":"Target",
    "price_cents":4200,"currency":"USD","url":"https://…"}]}]}` with up to 3
    reputable stores, best price first. If you saw a clear product photo, add
    `"image_url":"https://…"` (the direct image link) next to `"offers"`; the
-   site downloads it. This is how items from stores that block the site
-   (Amazon, Etsy) get a photo.
+   site downloads it when the item has no photo yet. This is how items from
+   stores that block the site (Amazon, Etsy) get a photo. Also add
+   `"title":"…"` with the product's short name; the site shows it only for an
+   item whose Todoist name is a bare link, and never replaces a name a person
+   typed. An entry with only `image_url` and/or `title` (no `"offers"` key)
+   leaves the item's prices alone. Every item should end up with a photo and a
+   good name: send `image_url` and `title` for each task you enrich or rename.
 6. Categories (when the manifest's `categories.enabled` is true). Labels other
    than the control labels are the site's categories; a person's page groups
    items by them ("Motorcycle", "Kitchen"). For each task you touched in step 4,
@@ -73,7 +97,7 @@ Do this:
      first, append the label to what is there, and write the whole array back
      (Todoist connector, or `POST /api/v1/tasks/<id>` with `{"labels": [...]}`).
 7. Finish with a 5-line summary: items enriched, items skipped as unsure,
-   labels added (and any new label created), and anything the owner should
-   fix. Do not comment on Todoist tasks.
+   labels added (and any new label created), link-named tasks renamed, and
+   anything the owner should fix. Do not comment on Todoist tasks.
 
 Never buy anything, never create accounts, never touch other projects.

@@ -4,7 +4,8 @@ import { db, images } from '#lib/server/env';
 import {
 	httpPageFetcher,
 	replaceClaudeOffers,
-	setItemImage,
+	setItemImageIfMissing,
+	setItemTitle,
 	type IncomingOffer
 } from '#lib/server/offers';
 import type { RequestHandler } from './$types';
@@ -15,14 +16,19 @@ interface Body {
 		item_id?: number;
 		offers?: IncomingOffer[];
 		image_url?: string;
+		title?: string;
 	}[];
 }
 
 /**
- * Claude price routine: replaces each item's `claude` offers.
- * Body: { items: [{ todoist_task_id | item_id, offers: [{ store, price_cents, currency, url, note }], image_url? }] }
- * `image_url` (https) is downloaded and becomes the item's photo; an entry with `image_url` and
- * no `offers` key leaves the item's offers alone.
+ * Claude routines: replace each item's `claude` offers, and fill in a photo and title.
+ * Body: { items: [{ todoist_task_id | item_id, offers?: [{ store, price_cents, currency, url, note }],
+ *   image_url?, title? }] }
+ * - `image_url` (https) is downloaded and becomes the item's photo when it has none yet; a
+ *   photo already stored is kept.
+ * - `title` is the product's name. It is shown only while the Todoist task name is a bare link
+ *   (shared from a phone); a name a person typed is never replaced.
+ * - An entry without an `offers` key leaves the item's offers alone.
  */
 export const POST: RequestHandler = async ({ request }) => {
 	requireOffersKey(request);
@@ -41,6 +47,8 @@ export const POST: RequestHandler = async ({ request }) => {
 		ok: boolean;
 		offers: number;
 		image?: boolean;
+		image_status?: 'stored' | 'kept' | 'failed';
+		title?: boolean;
 		error?: string;
 	}[] = [];
 	for (const entry of body.items.slice(0, 200)) {
@@ -62,19 +70,27 @@ export const POST: RequestHandler = async ({ request }) => {
 			});
 			continue;
 		}
-		const imageOnly = typeof entry.image_url === 'string' && entry.offers === undefined;
+		const detailsOnly =
+			(typeof entry.image_url === 'string' || typeof entry.title === 'string') &&
+			entry.offers === undefined;
 		const offers = Array.isArray(entry.offers) ? entry.offers : [];
-		if (!imageOnly) await replaceClaudeOffers(d, row.id, offers);
-		const image =
+		if (!detailsOnly) await replaceClaudeOffers(d, row.id, offers);
+		const imageResult =
 			typeof entry.image_url === 'string'
-				? await setItemImage(d, httpPageFetcher(), images(), row.id, entry.image_url)
+				? await setItemImageIfMissing(d, httpPageFetcher(), images(), row.id, entry.image_url)
 				: undefined;
+		const title =
+			typeof entry.title === 'string' ? await setItemTitle(d, row.id, entry.title) : undefined;
 		results.push({
 			item_id: row.id,
 			todoist_task_id: entry.todoist_task_id,
 			ok: true,
-			offers: offers.length,
-			...(image === undefined ? {} : { image })
+			offers: detailsOnly ? 0 : offers.length,
+			// true when the item has a photo after this call (just stored, or already there).
+			...(imageResult === undefined
+				? {}
+				: { image: imageResult !== 'failed', image_status: imageResult }),
+			...(title === undefined ? {} : { title })
 		});
 	}
 	return json({ ok: true, results });

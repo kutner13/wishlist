@@ -27,6 +27,10 @@ export interface ItemRow {
 	size: string | null;
 	color: string | null;
 	enriched_at: string | null;
+	/** Product title from a trusted caller (POST /api/offers); shown only when `name` is a link. */
+	title: string | null;
+	/** Product title read from the product page; shown only when `name` is a link. */
+	page_title: string | null;
 	hidden: number;
 	bought_in_todoist: number;
 	created_at: string;

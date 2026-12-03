@@ -6,6 +6,7 @@ import {
 	PEOPLE,
 	PRICE_BANDS
 } from '#lib/config';
+import { cleanUrl, displayName } from '#lib/parse';
 import type { CommentView, ItemRow, ItemView, OfferRow, OfferView, PersonRow } from '#lib/types';
 import type { Db } from './db';
 
@@ -54,7 +55,7 @@ async function offersFor(db: Db, itemIds: number[]): Promise<Map<number, OfferVi
 				store: r.store,
 				priceCents: r.price_cents,
 				currency: r.currency,
-				url: r.url,
+				url: r.url ? cleanUrl(r.url) : null,
 				note: r.note,
 				fetchedAt: r.fetched_at,
 				isBest: r.is_best === 1
@@ -103,12 +104,15 @@ function toView(
 	const labels = parseCategories(row.categories);
 	// A subtask without labels belongs to its parent's group ("Road Supplies").
 	const categories = labels.length === 0 && row.parent_name ? [row.parent_name] : labels;
+	// A page offer's note is the title read from that product page.
+	const pageNote = offers.find((o) => o.source === 'page' && o.note)?.note ?? null;
+	const productUrl = row.product_url ? cleanUrl(row.product_url) : null;
 	return {
 		id: row.id,
 		personSlug,
-		name: row.name,
+		name: displayName(row.name, [row.title, row.page_title, pageNote], productUrl),
 		notes: row.notes,
-		productUrl: row.product_url,
+		productUrl,
 		imageUrl: row.image_key ? `/img/${row.image_key}` : null,
 		desire: row.desire,
 		desireLabel: DESIRE_LABELS[row.desire] ?? null,
