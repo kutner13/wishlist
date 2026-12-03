@@ -3,6 +3,13 @@
 	import { minutesToNextQuarter, shortDate, timeAgo, timeUntil } from '#lib/format';
 	let { data, form } = $props();
 	const h = $derived(data.health);
+	const syncDetail = $derived(
+		h.lastTodoistSync.detail as {
+			upserted?: number;
+			comments?: number;
+			commentsError?: string;
+		} | null
+	);
 	let busy = $state<string | null>(null);
 	let showArchive = $state(false);
 	let showRotate = $state(false);
@@ -175,8 +182,11 @@
 								class:bad={h.lastTodoistSync.ok === false}
 							></span>
 							{timeAgo(h.lastTodoistSync.at)} · {h.lastTodoistSync.ok
-								? `ok (${(h.lastTodoistSync.detail as { upserted?: number })?.upserted ?? '?'} tasks)`
+								? `ok (${syncDetail?.upserted ?? '?'} tasks, ${syncDetail?.comments ?? '?'} comments)`
 								: h.lastTodoistSync.error}
+							{#if syncDetail?.commentsError}
+								<br /><span class="dot bad"></span>Comments problem: {syncDetail.commentsError}
+							{/if}
 						{:else}<span class="dot warn"></span>never{/if}
 					</dd>
 					<dt>Next scheduled sync</dt>

@@ -14,7 +14,7 @@ import { hostnameOf, parseTask, productKey } from '#lib/parse';
 import { mapSections } from '#lib/people';
 import type { Db } from './db';
 import { dropStalePageOffers, recomputeBest } from './offers';
-import type { TodoistSource, TodoistTask } from './todoist';
+import type { TodoistComment, TodoistSource, TodoistTask } from './todoist';
 
 export interface SyncSummary {
 	projectId: string;
@@ -24,7 +24,9 @@ export interface SyncSummary {
 	removed: number;
 	/** Task comments now shown on items. */
 	comments: number;
-	/** Set when the comments could not be read; the ones already stored are kept. */
+	/** How the comments were read this run: "bulk", "per task", both, or "none found". */
+	commentsVia: string;
+	/** Set when a comment read or save failed; comments already stored are kept. */
 	commentsError?: string;
 }
 
@@ -163,58 +165,129 @@ const OWN_COMMENTS = new Set([
 	OUTBOX_COMMENT_ARCHIVED
 ]);
 
+/** Per-task comment lookups allowed in one sync, to stay inside the Worker's request budget. */
+const MAX_COMMENT_LOOKUPS = 15;
+/** Tasks spot-checked per sync when Todoist gives no usable comment counts. */
+const COMMENT_SPOT_CHECKS = 5;
+const SPOT_CHECK_SETTING = 'comment_scan_offset';
+
 /**
- * Mirrors Todoist task comments onto their items. A failure to read them never fails the
- * sync: the comments already stored stay as they are and the error is reported in the summary.
+ * Mirrors Todoist task comments onto their items.
+ *
+ * Two sources, because the first one alone left real comments unread in production:
+ *  1. one bulk read of every comment (cheap, one request);
+ *  2. a per-task read for any task whose `note_count` says it has comments the bulk read
+ *     did not deliver. If neither the bulk read nor the counts are usable, a few tasks are
+ *     spot-checked each run, so every task is still covered within a couple of hours.
+ * Stored comments are only replaced for tasks we have a definite answer for. Nothing here
+ * can fail the sync: problems are reported in the summary and shown on the admin page.
  */
 async function syncComments(
 	db: Db,
 	todoist: TodoistSource,
 	tasks: TodoistTask[],
 	itemIds: Map<string, number>
-): Promise<{ comments: number; commentsError?: string }> {
-	// Skip the request when Todoist says no synced task has a comment.
-	const anyComments = tasks.some(
-		(t) =>
-			itemIds.has(t.id) && (t.note_count === undefined || t.note_count === null || t.note_count > 0)
+): Promise<{ comments: number; commentsVia: string; commentsError?: string }> {
+	const errors: string[] = [];
+	const via: string[] = [];
+	const synced = tasks.filter((t) => itemIds.has(t.id));
+	/** Tasks we have a definite answer for -> their comments. */
+	const known = new Map<string, TodoistComment[]>();
+
+	let bulkUseful = false;
+	try {
+		const all = (await todoist.listComments()).filter((c) => itemIds.has(c.item_id));
+		if (all.length > 0) {
+			bulkUseful = true;
+			via.push('bulk');
+			for (const t of synced) known.set(t.id, []);
+			for (const c of all) known.get(c.item_id)!.push(c);
+		}
+	} catch (e) {
+		errors.push(`bulk read: ${(e as Error).message ?? String(e)}`);
+	}
+
+	const counted = (t: TodoistTask) => typeof t.note_count === 'number';
+	const countsLive = synced.some((t) => counted(t) && t.note_count! > 0);
+	if (countsLive && !bulkUseful) {
+		for (const t of synced) if (t.note_count === 0) known.set(t.id, []);
+	}
+
+	let lookups = synced.filter(
+		(t) => counted(t) && t.note_count! > 0 && (known.get(t.id)?.length ?? 0) === 0
 	);
-	let all: Awaited<ReturnType<TodoistSource['listComments']>> = [];
-	if (anyComments) {
+	if (!bulkUseful && !countsLive && synced.length > 0) {
+		// No usable signal at all: walk the list a few tasks at a time.
+		const offset = Number(await readSetting(db, SPOT_CHECK_SETTING)) || 0;
+		const n = Math.min(COMMENT_SPOT_CHECKS, synced.length);
+		lookups = Array.from({ length: n }, (_, i) => synced[(offset + i) % synced.length]);
+		await writeSetting(db, SPOT_CHECK_SETTING, String((offset + n) % synced.length));
+	}
+	if (lookups.length > 0) via.push('per task');
+	for (const t of lookups.slice(0, MAX_COMMENT_LOOKUPS)) {
 		try {
-			all = await todoist.listComments();
+			known.set(t.id, await todoist.listTaskComments(t.id));
 		} catch (e) {
-			return { comments: 0, commentsError: (e as Error).message ?? String(e) };
+			errors.push(`task ${t.id}: ${(e as Error).message ?? String(e)}`);
 		}
 	}
-	const wanted = all.filter(
-		(c) =>
-			!c.is_deleted &&
-			itemIds.has(c.item_id) &&
-			c.content.trim() !== '' &&
-			!OWN_COMMENTS.has(c.content.trim())
-	);
-	const keep = new Set(wanted.map((c) => c.id));
-	const stored = await db.all<{ id: number; todoist_comment_id: string }>(
-		'SELECT id, todoist_comment_id FROM item_comments'
-	);
-	for (const row of stored) {
-		if (!keep.has(row.todoist_comment_id)) {
-			await db.run('DELETE FROM item_comments WHERE id = ?', row.id);
+
+	try {
+		for (const [taskId, list] of known) {
+			const itemId = itemIds.get(taskId)!;
+			const wanted = list.filter((c) => {
+				const text = (c.content ?? '').trim();
+				return !c.is_deleted && text !== '' && !OWN_COMMENTS.has(text);
+			});
+			const keep = new Set(wanted.map((c) => c.id));
+			const stored = await db.all<{ id: number; todoist_comment_id: string }>(
+				'SELECT id, todoist_comment_id FROM item_comments WHERE item_id = ?',
+				itemId
+			);
+			for (const row of stored) {
+				if (!keep.has(row.todoist_comment_id)) {
+					await db.run('DELETE FROM item_comments WHERE id = ?', row.id);
+				}
+			}
+			for (const c of wanted) {
+				await db.run(
+					`INSERT INTO item_comments (item_id, todoist_comment_id, content, posted_at)
+					 VALUES (?, ?, ?, ?)
+					 ON CONFLICT(todoist_comment_id) DO UPDATE SET
+					 item_id = excluded.item_id, content = excluded.content, posted_at = excluded.posted_at`,
+					itemId,
+					c.id,
+					c.content.trim(),
+					c.posted_at || new Date().toISOString()
+				);
+			}
 		}
+	} catch (e) {
+		errors.push(`saving: ${(e as Error).message ?? String(e)}`);
 	}
-	for (const c of wanted) {
-		await db.run(
-			`INSERT INTO item_comments (item_id, todoist_comment_id, content, posted_at)
-			 VALUES (?, ?, ?, ?)
-			 ON CONFLICT(todoist_comment_id) DO UPDATE SET
-			 item_id = excluded.item_id, content = excluded.content, posted_at = excluded.posted_at`,
-			itemIds.get(c.item_id)!,
-			c.id,
-			c.content.trim(),
-			c.posted_at
-		);
-	}
-	return { comments: wanted.length };
+
+	const total = await db.first<{ n: number }>(
+		`SELECT COUNT(*) AS n FROM item_comments c JOIN items i ON i.id = c.item_id
+		 WHERE i.removed_at IS NULL`
+	);
+	return {
+		comments: total?.n ?? 0,
+		commentsVia: via.join(' + ') || 'none found',
+		...(errors.length ? { commentsError: errors.slice(0, 3).join('; ') } : {})
+	};
+}
+
+async function readSetting(db: Db, key: string): Promise<string> {
+	const r = await db.first<{ value: string }>('SELECT value FROM settings WHERE key = ?', key);
+	return r?.value ?? '';
+}
+
+async function writeSetting(db: Db, key: string, value: string) {
+	await db.run(
+		'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+		key,
+		value
+	);
 }
 
 /** Same product link, tracking codes aside (null equals only null). */

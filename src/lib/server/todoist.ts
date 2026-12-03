@@ -13,6 +13,8 @@
 //   POST /api/v1/comments              body { task_id, content }  -> Comment
 //   POST /api/v1/sync   form sync_token=*&resource_types=["notes"]  -> { notes: Note[] }
 //        (every task comment the account can see, in one request)
+//   GET  /api/v1/comments?task_id=&cursor=&limit=     -> { results: Comment[], next_cursor }
+//        (same fields as a Note, without item_id)
 // Task fields used: id, content, description, priority (1-4, 4 = highest), labels (names),
 // section_id, project_id, parent_id, checked, added_at, note_count.
 // Note (comment) fields used: id, item_id (the task), content, posted_at, is_deleted.
@@ -72,6 +74,8 @@ export interface TodoistSource {
 	listTasks(projectId: string): Promise<TodoistTask[]>;
 	/** Every task comment the account can see, across projects. */
 	listComments(): Promise<TodoistComment[]>;
+	/** The comments on one task. */
+	listTaskComments(taskId: string): Promise<TodoistComment[]>;
 }
 
 export interface TodoistWriter {
@@ -144,6 +148,13 @@ export class TodoistClient implements TodoistSource, TodoistWriter {
 			body: new URLSearchParams({ sync_token: '*', resource_types: '["notes"]' }).toString()
 		});
 		return res.notes ?? [];
+	}
+
+	async listTaskComments(taskId: string): Promise<TodoistComment[]> {
+		const rows = await this.paginate<Omit<TodoistComment, 'item_id'>>('/comments', {
+			task_id: taskId
+		});
+		return rows.map((c) => ({ ...c, item_id: taskId }));
 	}
 
 	getTask(taskId: string): Promise<TodoistTask> {

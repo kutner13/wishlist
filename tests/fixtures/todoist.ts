@@ -102,6 +102,10 @@ export function fakeSource(
 		sections: TodoistSection[];
 		tasks: TodoistTask[];
 		comments: TodoistComment[] | Error;
+		/** What the per-task comment endpoint returns; defaults to `comments` filtered by task. */
+		taskComments: Record<string, TodoistComment[]> | Error;
+		/** Records each per-task lookup. */
+		lookups: string[];
 	}> = {}
 ): TodoistSource {
 	const s = overrides.sections ?? sections;
@@ -120,6 +124,14 @@ export function fakeSource(
 			const c = overrides.comments ?? [];
 			if (c instanceof Error) throw c;
 			return c;
+		},
+		async listTaskComments(taskId) {
+			overrides.lookups?.push(taskId);
+			const tc = overrides.taskComments;
+			if (tc instanceof Error) throw tc;
+			if (tc) return tc[taskId] ?? [];
+			const c = overrides.comments ?? [];
+			return c instanceof Error ? [] : c.filter((x) => x.item_id === taskId);
 		}
 	};
 }
