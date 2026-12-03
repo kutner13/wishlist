@@ -164,7 +164,7 @@ export interface ListFilters {
 	category: string | null;
 	band: string | null;
 	occasion: string | null;
-	sort: 'desire' | 'price' | 'newest';
+	sort: 'price' | 'newest';
 }
 
 export function parseFilters(params: URLSearchParams): ListFilters {
@@ -175,7 +175,8 @@ export function parseFilters(params: URLSearchParams): ListFilters {
 		category: params.get('cat') || null,
 		band: params.get('price') || null,
 		occasion: params.get('occasion') || null,
-		sort: sort === 'price' || sort === 'newest' ? sort : 'desire'
+		// Newest first unless asked for price; an old `?sort=desire` link also gets newest.
+		sort: sort === 'price' ? 'price' : 'newest'
 	};
 }
 
@@ -193,9 +194,7 @@ export function applyFilters(items: ItemView[], f: ListFilters): ItemView[] {
 	});
 	const price = (it: ItemView) => it.headlinePriceCents ?? Number.POSITIVE_INFINITY;
 	if (f.sort === 'price') out = out.sort((a, b) => price(a) - price(b) || a.id - b.id);
-	else if (f.sort === 'newest')
-		out = out.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
-	else out = out.sort((a, b) => a.desire - b.desire || price(a) - price(b) || a.id - b.id);
+	else out = out.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
 	return out;
 }
 
