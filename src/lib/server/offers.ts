@@ -1,7 +1,7 @@
 // Offers: best-price bookkeeping, the Claude price routine's API writes, and the
 // product-page fetch that fills `source='page'` offers and images (SPEC §6).
 import { PAGE_REFRESH_HOURS } from '#lib/config';
-import { hostnameOf, productKey } from '#lib/parse';
+import { cleanUrl, hostnameOf, isLinkName, productKey } from '#lib/parse';
 import type { ItemRow } from '#lib/types';
 import type { Db } from './db';
 import type { ImageStore } from './images';
@@ -74,12 +74,59 @@ export async function replaceClaudeOffers(
 			String(o.store).slice(0, 80),
 			typeof o.price_cents === 'number' && o.price_cents >= 0 ? Math.round(o.price_cents) : null,
 			(o.currency ?? 'USD').toUpperCase().slice(0, 3),
-			o.url ? String(o.url).slice(0, 2000) : null,
+			o.url ? cleanUrl(String(o.url)).slice(0, 2000) : null,
 			o.note ? String(o.note).slice(0, 300) : null,
 			now
 		);
 	}
 	await recomputeBest(db, itemId);
+}
+
+/** Longest product title kept; the cards clamp to a few lines anyway. */
+const MAX_TITLE_LENGTH = 200;
+
+/** Page titles that name a store, an error or a bot check rather than a product. */
+const NOT_A_PRODUCT_TITLE =
+	/^(amazon(\.com)?|etsy(\.com)?|ebay|walmart(\.com)?|target|robot check|access denied|forbidden|just a moment\W*|attention required\b.*|page not found|not found|404\b.*|error\b.*|sorry\b.*|.*captcha.*|security check|.*verify (you are|you're) (a )?human.*|sign in|log in)$/i;
+
+/** A title fit to show: one line, no links, some letters. Null otherwise. */
+export function cleanTitle(raw: unknown): string | null {
+	if (typeof raw !== 'string') return null;
+	const t = raw.replace(/\s+/g, ' ').trim();
+	if (!t || isLinkName(t) || /https?:\/\//i.test(t) || !/\p{L}/u.test(t)) return null;
+	if (NOT_A_PRODUCT_TITLE.test(t)) return null;
+	return t.length > MAX_TITLE_LENGTH ? `${t.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…` : t;
+}
+
+/**
+ * Stores a product title supplied by a trusted caller. It is kept on its own column and only
+ * shown while the Todoist name is a bare link, so a name a person typed always wins.
+ * Returns false when the title is empty or not usable.
+ */
+export async function setItemTitle(db: Db, itemId: number, raw: unknown): Promise<boolean> {
+	const title = cleanTitle(raw);
+	if (!title) return false;
+	await db.run('UPDATE items SET title = ? WHERE id = ?', title, itemId);
+	return true;
+}
+
+/**
+ * Like `setItemImage`, but only for an item that has no photo yet: a photo already stored
+ * (from the page fetch or an earlier call) is kept. Returns 'stored', 'kept' or 'failed'.
+ */
+export async function setItemImageIfMissing(
+	db: Db,
+	fetcher: PageFetcher,
+	images: ImageStore,
+	itemId: number,
+	imageUrl: string
+): Promise<'stored' | 'kept' | 'failed'> {
+	const row = await db.first<{ image_key: string | null }>(
+		'SELECT image_key FROM items WHERE id = ?',
+		itemId
+	);
+	if (row?.image_key) return 'kept';
+	return (await setItemImage(db, fetcher, images, itemId, imageUrl)) ? 'stored' : 'failed';
 }
 
 export interface PageFetcher {
@@ -216,6 +263,8 @@ async function refreshOne(
 		return { image: false, offer: false, error: `page fetch failed (${page.status || 'timeout'})` };
 	}
 	const meta = parsePageMeta(page.html, url);
+	const pageTitle = cleanTitle(meta.title);
+	if (pageTitle) await db.run('UPDATE items SET page_title = ? WHERE id = ?', pageTitle, item.id);
 	let image = false;
 	if (meta.image && !item.image_key) {
 		const bin = await fetcher.fetchBinary(meta.image);

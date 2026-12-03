@@ -107,7 +107,11 @@ export async function syncFromTodoist(
 				// The link points somewhere else: the old page's price is stale, and the new page
 				// must be fetched on this run rather than when the last check ages out.
 				await db.run("DELETE FROM offers WHERE item_id = ? AND source = 'page'", itemId);
-				await db.run('UPDATE items SET page_checked_at = NULL WHERE id = ?', itemId);
+				// Titles read for the old link describe the old product.
+				await db.run(
+					'UPDATE items SET page_checked_at = NULL, title = NULL, page_title = NULL WHERE id = ?',
+					itemId
+				);
 				await recomputeBest(db, itemId);
 			}
 		} else {

@@ -32,7 +32,139 @@ function isLinkOnly(line: string): boolean {
 
 // Query parameters that only track where a click came from; they never pick the product.
 const TRACKING_PARAM_RE =
-	/^(utm_.*|_ref|ref|ref_|psc|smid|tag|th|linkcode|camp|creative|creativeasin|gclid|fbclid|msclkid|mc_cid|mc_eid|pd_rd_.*|pf_rd_.*|qid|sr|crid|sprefix|keywords|content-id)$/i;
+	/^(utm_.*|_ref|ref|ref_|ref_src|psc|smid|tag|th|linkcode|linkid|ascsubtag|camp|creative|creativeasin|gclid|dclid|gbraid|wbraid|fbclid|msclkid|yclid|srsltid|mc_cid|mc_eid|pd_rd_.*|pf_rd_.*|qid|sr|crid|sprefix|keywords|content-id|click_key|click_sum|ga_.*|sts|frs|logging_key|igsh|igshid|si|share_source|share_id|_branch_.*|_ga|_gl|spm)$/i;
+
+/**
+ * The link without tracking bits: `?ref=share_ios_native_control`, `utm_…`, Amazon's
+ * `/ref=…` path tail and the `#…` fragment go; parameters that pick the product (a size,
+ * a variant id) stay. Anything that is not an http(s) URL comes back unchanged.
+ */
+export function cleanUrl(url: string): string {
+	let u: URL;
+	try {
+		u = new URL(url);
+	} catch {
+		return url;
+	}
+	if (u.protocol !== 'http:' && u.protocol !== 'https:') return url;
+	const host = u.hostname.toLowerCase().replace(/^www\./, '');
+	if (/(^|\.)amazon\.[a-z.]+$/.test(host)) u.pathname = u.pathname.replace(/\/ref=[^/]*$/i, '');
+	for (const key of [...u.searchParams.keys()]) {
+		if (TRACKING_PARAM_RE.test(key)) u.searchParams.delete(key);
+	}
+	u.hash = '';
+	return u.toString();
+}
+
+/** Every http(s) link inside the text, cleaned with `cleanUrl`. */
+export function cleanUrlsIn(text: string): string {
+	return text.replace(URL_RE, (m) => {
+		const trail = m.match(/[.,;:!?)\]]+$/)?.[0] ?? '';
+		return cleanUrl(m.slice(0, m.length - trail.length)) + trail;
+	});
+}
+
+/**
+ * A Todoist name that is a link rather than words (iPhone share sheet: the task name is the
+ * bare URL). True when nothing readable is left once links are taken out.
+ */
+export function isLinkName(name: string): boolean {
+	return extractUrls(name).length > 0 && readableRest(name) === '';
+}
+
+/** The name with its links taken out, or '' when what is left has no real words. */
+function readableRest(name: string): string {
+	const rest = name
+		.replace(URL_RE, ' ')
+		.replace(/\s+/g, ' ')
+		.replace(/^[\s\-–—:|,.]+|[\s\-–—:|,.]+$/g, '')
+		.trim();
+	return (rest.match(/\p{L}/gu) ?? []).length >= 3 ? rest : '';
+}
+
+/** Path segments that never name a product. */
+const NON_NAME_SEGMENT =
+	/^(listing|listings|dp|gp|product|products|p|item|items|ip|d|shop|store|en-us|en|us)$/i;
+
+/**
+ * A name read from the link's path: ".../listing/4525714618/fireheart-bookshelf-decor-inspired-by"
+ * gives "Fireheart bookshelf decor inspired by". Null when the path has no wordy segment
+ * (a short link such as a.co/d/abc123).
+ */
+export function nameFromSlug(url: string): string | null {
+	let u: URL;
+	try {
+		u = new URL(url);
+	} catch {
+		return null;
+	}
+	let best: string | null = null;
+	for (const raw of u.pathname.split('/')) {
+		let seg: string;
+		try {
+			seg = decodeURIComponent(raw);
+		} catch {
+			seg = raw;
+		}
+		seg = seg.replace(/\.(html?|php|aspx?)$/i, '');
+		if (!seg || NON_NAME_SEGMENT.test(seg) || seg.startsWith('ref=')) continue;
+		const words = seg.split(/[-_+\s]+/).filter((w) => /\p{L}/u.test(w));
+		// One word could be an id or a section ("listing"); a slug has at least two.
+		if (words.length < 2) continue;
+		const text = seg
+			.split(/[-_+\s]+/)
+			.filter(Boolean)
+			.join(' ');
+		if (!best || text.length > best.length) best = text;
+	}
+	if (!best) return null;
+	const lower = best.toLowerCase();
+	const name = lower.charAt(0).toUpperCase() + lower.slice(1);
+	return name.length > 80 ? `${name.slice(0, 77).replace(/\s+\S*$/, '')}…` : name;
+}
+
+/** "Etsy item", "Amazon item", "Target item": the store's name when nothing better is known. */
+export function storeItemName(url: string | null): string {
+	if (!url) return 'Wishlist item';
+	let host: string;
+	try {
+		host = new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+	} catch {
+		return 'Wishlist item';
+	}
+	if (/(^|\.)(amazon\.[a-z.]+|a\.co|amzn\.to|amzn\.com)$/.test(host)) return 'Amazon item';
+	if (/(^|\.)(etsy\.com|etsy\.me)$/.test(host)) return 'Etsy item';
+	const parts = host.split('.');
+	const label = parts.length >= 2 ? parts[parts.length - 2] : parts[0];
+	if (!label) return 'Wishlist item';
+	return `${label.charAt(0).toUpperCase()}${label.slice(1)} item`;
+}
+
+/**
+ * What the site shows as an item's name. A name a person typed is kept as it is (links in it
+ * are dropped). A name that is only a link becomes, in order: a product title we already
+ * have (`titles`, best first), a name read from the link's path, or "Etsy item".
+ */
+export function displayName(
+	name: string,
+	titles: (string | null | undefined)[] = [],
+	productUrl: string | null = null
+): string {
+	const plain = name.trim();
+	if (extractUrls(plain).length === 0) return plain;
+	const rest = readableRest(plain);
+	if (rest) return rest;
+	for (const t of titles) {
+		const clean = t?.replace(/\s+/g, ' ').trim();
+		if (clean && !isLinkName(clean) && extractUrls(clean).length === 0) return clean.slice(0, 200);
+	}
+	const link = extractUrls(plain)[0] ?? productUrl;
+	return (
+		(link && nameFromSlug(link)) ||
+		(productUrl && nameFromSlug(productUrl)) ||
+		storeItemName(link ?? productUrl)
+	);
+}
 
 /**
  * The same value for two links to the same product: host without www, path without a
@@ -203,13 +335,13 @@ export function parseTask(task: TodoistTaskLike): ParsedItem {
 		...extractUrls(task.content ?? ''),
 		...extractUrls(task.description ?? '')
 	]);
-	const [productUrl = null, ...extraUrls] = urls;
+	const [productUrl = null, ...extraUrls] = urls.map(cleanUrl);
 	// Lines that are only a link leave the notes: every link is already shown as the product
 	// link or a "where to buy" entry.
 	const notes = hints.notes
 		.split('\n')
 		.filter((l) => !isLinkOnly(l))
-		.map(plainText)
+		.map((l) => cleanUrlsIn(plainText(l)))
 		.join('\n')
 		.replace(/\n{3,}/g, '\n\n')
 		.trim();

@@ -20,7 +20,7 @@
 		{/if}
 	</div>
 	<div class="body">
-		<h3 class="name">{item.name}</h3>
+		<h3 class="name" title={item.name}>{item.name}</h3>
 		{#if hint}<p class="hint">{hint}</p>{/if}
 		<div class="tags">
 			{#if item.purchased}
@@ -93,6 +93,12 @@
 		line-height: 1.15;
 		letter-spacing: -0.01em;
 		overflow-wrap: anywhere;
+		/* Long product names stop at three lines. */
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		overflow: hidden;
 	}
 	.hint {
 		margin: 0;

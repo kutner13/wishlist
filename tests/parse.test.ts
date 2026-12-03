@@ -102,7 +102,10 @@ describe('parseTask', () => {
 				'enriched: 2026-11-05'
 			].join('\n')
 		});
-		expect(p.productUrl).toContain('_ref=');
+		// Kept first, tracking bits stripped; the size parameter stays.
+		expect(p.productUrl).toBe(
+			'https://www.mitchellandness.com/en/nba/philadelphia-76ers/hoodie/o-1392+t-47038645?sku=213310120'
+		);
 		expect(p.extraUrls).toEqual([]);
 		expect(p.notes).toBe('Black Mitchell & Ness Philadelphia 76ers fleece hoodie.');
 		expect(p.size).toBe('L');
@@ -141,7 +144,7 @@ describe('parseTask', () => {
 			...base,
 			description: `[Amazon.com: Alpine MotoSafe Tour | Motorcycle Ear Plugs | 1 P…](${url})`
 		});
-		expect(p.productUrl).toBe(url);
+		expect(p.productUrl).toBe('https://www.amazon.com/gp/product/B06Y2BQ15R');
 		expect(p.notes).toBe('');
 	});
 

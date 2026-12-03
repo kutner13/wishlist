@@ -12,6 +12,7 @@ import {
 	MAX_OFFERS,
 	PEOPLE
 } from '#lib/config';
+import { cleanUrl, displayName, isLinkName } from '#lib/parse';
 import type { Db } from './db';
 import { parseCategories, WISH_WHERE } from './queries';
 
@@ -62,6 +63,13 @@ export function buildManifest(inUse: CategoryInUse[]) {
 		})),
 		control_labels: [LABEL_BOUGHT, LABEL_HIDDEN],
 		max_offers: MAX_OFFERS,
+		// Tasks whose name is only a link (shared from a phone) get a real name. Added in v1;
+		// the routine reads the rules from the instructions.
+		link_named_tasks: {
+			rename: true,
+			max_name_length: 60,
+			link_first_line_of_description: true
+		},
 		categories: {
 			enabled: true,
 			max_new_per_run: ENRICH_MAX_NEW_CATEGORIES_PER_RUN,
@@ -81,21 +89,45 @@ export interface PendingItem {
 	product_url: string | null;
 	/** Todoist labels on the task (control labels excluded). */
 	categories: string[];
+	/**
+	 * True when the Todoist task name is only a link (shared from a phone). The routine renames
+	 * such a task to a short product name and keeps the link as the description's first line.
+	 */
+	name_is_link: boolean;
+	/** What the site shows as the name today (a title we have, or one read from the link). */
+	display_name: string;
 	/** Name of the parent task when this is a subtask; such items are not labelled. */
 	parent_name: string | null;
 	created_at: string;
 }
 
-/** Items the routine should look at: no product link yet, or never enriched. */
+/**
+ * Items the routine should look at: no product link yet, never enriched, or a task name that
+ * is only a link (even when already enriched, so the task gets a real name).
+ */
 export async function loadPendingItems(db: Db): Promise<PendingItem[]> {
-	const rows = await db.all<Omit<PendingItem, 'categories'> & { categories: string }>(
+	const rows = await db.all<
+		Omit<PendingItem, 'categories' | 'name_is_link' | 'display_name'> & {
+			categories: string;
+			enriched_at: string | null;
+			title: string | null;
+			page_title: string | null;
+		}
+	>(
 		`SELECT i.id, i.todoist_task_id, p.slug AS person, i.name, i.notes, i.product_url, i.categories,
 		   (SELECT x.name FROM items x WHERE x.todoist_task_id = i.parent_todoist_task_id) AS parent_name,
-		   i.created_at
+		   i.created_at, i.enriched_at, i.title, i.page_title
 		 FROM items i JOIN people p ON p.id = i.person_id
 		 WHERE ${WISH_WHERE} AND i.bought_in_todoist = 0
-		   AND (i.product_url IS NULL OR i.enriched_at IS NULL)
 		 ORDER BY i.created_at DESC, i.id DESC`
 	);
-	return rows.map((r) => ({ ...r, categories: parseCategories(r.categories) }));
+	return rows
+		.filter((r) => r.product_url === null || r.enriched_at === null || isLinkName(r.name))
+		.map(({ enriched_at: _e, title, page_title, ...r }) => ({
+			...r,
+			product_url: r.product_url ? cleanUrl(r.product_url) : null,
+			categories: parseCategories(r.categories),
+			name_is_link: isLinkName(r.name),
+			display_name: displayName(r.name, [title, page_title], r.product_url)
+		}));
 }
