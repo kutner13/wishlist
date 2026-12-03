@@ -64,3 +64,33 @@ describe('store-name link labels', () => {
 		expect(displayName('Wayfair', [], 'https://www.wayfair.com/rug')).toBe('Wayfair');
 	});
 });
+
+describe('shared page titles', () => {
+	const amazon = 'https://www.amazon.com/dp/B000000000';
+
+	it('drops the "Deal:" badge and keeps the part before " | " of a long listing title', () => {
+		expect(
+			displayName(
+				'Deal: BAGSMART Makeup Bag Travel Toiletry Bag, Zipper Pouch, Burgundy Red | Wide-open, Puffy Padded, Travel Essentials',
+				[],
+				amazon
+			)
+		).toBe('BAGSMART Makeup Bag Travel Toiletry Bag, Zipper Pouch, Burgundy Red');
+		expect(displayName('Deal: Hover Soccer Ball', [], amazon)).toBe('Hover Soccer Ball');
+	});
+
+	it('leaves a short name with a " | " alone', () => {
+		expect(displayName('Mugs | set of 4', [], null)).toBe('Mugs | set of 4');
+	});
+
+	it('a long Amazon share name with its link label comes out short', () => {
+		const p = parseTask(
+			task(
+				'Deal: Martha Stewart Ryder Mesh Metal Magazine File Holder, Gold | Lead Free Steel Mesh, Powder Coated Gold Finish [Amazon.com](https://a.co/d/abc)'
+			)
+		);
+		expect(displayName(p.name, [], p.productUrl)).toBe(
+			'Martha Stewart Ryder Mesh Metal Magazine File Holder, Gold'
+		);
+	});
+});

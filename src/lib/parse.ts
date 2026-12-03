@@ -187,16 +187,33 @@ export function storeItemName(url: string | null): string {
 	return `${label.charAt(0).toUpperCase()}${label.slice(1)} item`;
 }
 
+/** Names longer than this that look like a store's page title are cut to their first part. */
+const LONG_TITLE = 60;
+
+/**
+ * A shared page title made readable: Amazon's "Deal: " badge comes off the front, and a long
+ * listing title ("BAGSMART Makeup Bag, Burgundy Red | Wide-open, Puffy Padded, Travel …")
+ * keeps only the part before its first " | ". A short name, or one with no " | ", is kept.
+ */
+function shortPageTitle(name: string): string {
+	let out = name.replace(/^deal:\s+/i, (m) => (readableRest(name.slice(m.length)) ? '' : m));
+	if (out.length > LONG_TITLE) {
+		const head = out.split(' | ')[0].trim();
+		if (head !== out && head.length >= 12 && readableRest(head)) out = head;
+	}
+	return out;
+}
+
 /**
  * A page title's store name taken off: "Rug | Wayfair", "Jacket - RevZilla" and
  * "Amazon.com: Earplugs" become "Rug", "Jacket" and "Earplugs". Only the store the item's
  * own link points to is taken off, and only when words are left.
  */
 function withoutStoreName(name: string, url: string | null): string {
-	if (!url) return name;
+	let out = shortPageTitle(name);
+	if (!url) return out;
 	const store = storeKey(url);
-	if (!store) return name;
-	let out = name;
+	if (!store) return out;
 	const suffix = out.match(/^(.*\S)(?:\s*(?:\||-|–|—|:|·)\s*|\s+at\s+)([^|\-–—:·]+)$/i);
 	if (suffix && labelKey(suffix[2]) === store && readableRest(suffix[1])) out = suffix[1].trim();
 	const prefix = out.match(/^([^|\-–—:·]+?)\s*(?:\||:|–|—|·)\s*(.+)$/);

@@ -96,38 +96,52 @@ export interface PendingItem {
 	name_is_link: boolean;
 	/** What the site shows as the name today (a title we have, or one read from the link). */
 	display_name: string;
+	/**
+	 * True when the site has no photo for the item. The routine finds the product's picture and
+	 * posts it as `image_url`, even for a task it already enriched.
+	 */
+	needs_photo: boolean;
 	/** Name of the parent task when this is a subtask; such items are not labelled. */
 	parent_name: string | null;
 	created_at: string;
 }
 
 /**
- * Items the routine should look at: no product link yet, never enriched, or a task name that
- * is only a link (even when already enriched, so the task gets a real name).
+ * Items the routine should look at: no product link yet, never enriched, a task name that is
+ * only a link, or no photo on the site (the last two even when already enriched, so the item
+ * gets a real name and a picture).
  */
 export async function loadPendingItems(db: Db): Promise<PendingItem[]> {
 	const rows = await db.all<
-		Omit<PendingItem, 'categories' | 'name_is_link' | 'display_name'> & {
+		Omit<PendingItem, 'categories' | 'name_is_link' | 'display_name' | 'needs_photo'> & {
 			categories: string;
 			enriched_at: string | null;
 			title: string | null;
 			page_title: string | null;
+			image_key: string | null;
 		}
 	>(
 		`SELECT i.id, i.todoist_task_id, p.slug AS person, i.name, i.notes, i.product_url, i.categories,
 		   (SELECT x.name FROM items x WHERE x.todoist_task_id = i.parent_todoist_task_id) AS parent_name,
-		   i.created_at, i.enriched_at, i.title, i.page_title
+		   i.created_at, i.enriched_at, i.title, i.page_title, i.image_key
 		 FROM items i JOIN people p ON p.id = i.person_id
 		 WHERE ${WISH_WHERE} AND i.bought_in_todoist = 0
 		 ORDER BY i.created_at DESC, i.id DESC`
 	);
 	return rows
-		.filter((r) => r.product_url === null || r.enriched_at === null || isLinkName(r.name))
-		.map(({ enriched_at: _e, title, page_title, ...r }) => ({
+		.filter(
+			(r) =>
+				r.product_url === null ||
+				r.enriched_at === null ||
+				isLinkName(r.name) ||
+				r.image_key === null
+		)
+		.map(({ enriched_at: _e, title, page_title, image_key, ...r }) => ({
 			...r,
 			product_url: r.product_url ? cleanUrl(r.product_url) : null,
 			categories: parseCategories(r.categories),
 			name_is_link: isLinkName(r.name),
-			display_name: displayName(r.name, [title, page_title], r.product_url)
+			display_name: displayName(r.name, [title, page_title], r.product_url),
+			needs_photo: image_key === null
 		}));
 }
