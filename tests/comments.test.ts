@@ -4,7 +4,7 @@ import { plainLine, textParts } from '../src/lib/format';
 import { loadPersonItems } from '../src/lib/server/queries';
 import { syncFromTodoist } from '../src/lib/server/sync';
 import type { TodoistComment } from '../src/lib/server/todoist';
-import { fakeSource } from './fixtures/todoist';
+import { fakeSource, tasks } from './fixtures/todoist';
 import { testDb } from './helpers';
 
 const NOW = '2026-11-05T10:00:00.000Z';
@@ -73,11 +73,78 @@ describe('task comments', () => {
 	it('keeps stored comments and still syncs when Todoist cannot list comments', async () => {
 		const db = testDb();
 		await syncFromTodoist(db, fakeSource({ comments: [comment({ id: 'c1' })] }), { now: NOW });
-		const summary = await syncFromTodoist(db, fakeSource({ comments: new Error('boom') }), {
+		const down = new Error('boom');
+		const summary = await syncFromTodoist(db, fakeSource({ comments: down, taskComments: down }), {
 			now: NOW
 		});
-		expect(summary.commentsError).toBe('boom');
+		expect(summary.commentsError).toContain('boom');
 		expect(summary.upserted).toBeGreaterThan(0);
+		expect(await legoComments(db)).toHaveLength(1);
+	});
+});
+
+describe('task comments when the bulk read comes back empty', () => {
+	const withCount = (n: number) =>
+		tasks.map((t) => (t.id === 't-lego' ? { ...t, note_count: n } : { ...t, note_count: 0 }));
+
+	it('reads the comments of each task that says it has some', async () => {
+		const db = testDb();
+		const lookups: string[] = [];
+		const summary = await syncFromTodoist(
+			db,
+			fakeSource({
+				tasks: withCount(1),
+				comments: [],
+				taskComments: { 't-lego': [comment({ id: 'c1' })] },
+				lookups
+			}),
+			{ now: NOW }
+		);
+		expect(lookups).toEqual(['t-lego']);
+		expect(summary.comments).toBe(1);
+		expect(summary.commentsVia).toBe('per task');
+		expect((await legoComments(db)).map((c) => c.content)).toEqual(['Blue or green please']);
+	});
+
+	it('also works when the bulk read fails outright', async () => {
+		const db = testDb();
+		const summary = await syncFromTodoist(
+			db,
+			fakeSource({
+				tasks: withCount(1),
+				comments: new Error('bulk down'),
+				taskComments: { 't-lego': [comment({ id: 'c1' })] }
+			}),
+			{ now: NOW }
+		);
+		expect(summary.comments).toBe(1);
+		expect(summary.commentsError).toContain('bulk down');
+	});
+
+	it('drops a comment once the task reports none', async () => {
+		const db = testDb();
+		const one = { 't-lego': [comment({ id: 'c1' })] };
+		await syncFromTodoist(db, fakeSource({ tasks: withCount(1), taskComments: one }), { now: NOW });
+		// Another task still has a comment, so the counts are known to be live.
+		const edited = withCount(0).map((t) => (t.id === 't-bags' ? { ...t, note_count: 1 } : t));
+		await syncFromTodoist(db, fakeSource({ tasks: edited, taskComments: {} }), { now: NOW });
+		expect(await legoComments(db)).toEqual([]);
+	});
+
+	it('spot-checks a few tasks per run when Todoist gives no counts, until all are covered', async () => {
+		const db = testDb();
+		const lookups: string[] = [];
+		const source = fakeSource({
+			comments: [],
+			taskComments: { 't-lego': [comment({ id: 'c1' })] },
+			lookups
+		});
+		// 13 tasks, 5 per run: three runs cover the whole list once.
+		for (let i = 0; i < 3; i++) await syncFromTodoist(db, source, { now: NOW });
+		expect(await legoComments(db)).toHaveLength(1);
+		expect(new Set(lookups).size).toBe(13);
+		// Later runs that look at other tasks leave it in place.
+		await syncFromTodoist(db, source, { now: NOW });
 		expect(await legoComments(db)).toHaveLength(1);
 	});
 });
