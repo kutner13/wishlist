@@ -189,6 +189,16 @@ describe('list filters and sort', () => {
 		const byPrice = applyFilters(all, parseFilters(new URLSearchParams('sort=price&all=1')));
 		expect(byPrice.map((i) => i.name)).toEqual(['cheap', 'bought', 'want']);
 
+		// "Most wanted first" is gone: an old ?sort=desire link sorts newest first.
+		const legacy = applyFilters(all, parseFilters(new URLSearchParams('sort=desire')));
+		expect(legacy.map((i) => i.name)).toEqual(['want', 'cheap']);
+		await db.run("UPDATE items SET created_at = '2026-11-20T00:00:00.000Z' WHERE id = ?", cheap);
+		const newest = applyFilters(
+			await loadPersonItems(db, 3),
+			parseFilters(new URLSearchParams(''))
+		);
+		expect(newest.map((i) => i.name)).toEqual(['cheap', 'want']);
+
 		const band = applyFilters(all, parseFilters(new URLSearchParams('price=under25')));
 		expect(band.map((i) => i.name)).toEqual(['cheap']);
 	});

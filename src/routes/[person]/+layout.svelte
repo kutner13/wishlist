@@ -93,13 +93,10 @@
 				<label class="chip select sort">
 					<span class="visually-hidden">Sort by</span>
 					<select name="sort" onchange={submitOnChange}>
-						<option value="desire" selected={data.filters.sort === 'desire'}
-							>Most wanted first</option
-						>
+						<option value="newest" selected={data.filters.sort === 'newest'}>Newest first</option>
 						<option value="price" selected={data.filters.sort === 'price'}
 							>Lowest price first</option
 						>
-						<option value="newest" selected={data.filters.sort === 'newest'}>Newest first</option>
 					</select>
 				</label>
 				<noscript><button class="btn ghost apply" type="submit">Apply</button></noscript>
