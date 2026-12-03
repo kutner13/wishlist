@@ -21,6 +21,53 @@ export function plainText(text: string): string {
 		.replace(/\*\*(.+?)\*\*/g, '$1');
 }
 
+/**
+ * Words a share sheet puts on a link instead of the product's name: the store's own name or
+ * domain ("Amazon.com", "etsy.com", "Wayfair"), "Link", or a bot-check page title.
+ */
+const GENERIC_LABEL_RE =
+	/^(link|amazon link|etsy link|shared link|share|untitled|robot or human\??|robot check|access denied|just a moment\.*|attention required!?.*|page not found|sign in|captcha)$/i;
+
+/** The store's short name for a link: "amazon" for amazon.com and a.co, "wayfair" for wayfair.com. */
+function storeKey(url: string | null): string {
+	return storeItemName(url)
+		.replace(/ item$/, '')
+		.toLowerCase()
+		.replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+/** "Amazon.com", "www.etsy.com", "Wayfair" → "amazon", "etsy", "wayfair". */
+function labelKey(label: string): string {
+	return label
+		.trim()
+		.toLowerCase()
+		.replace(/^www\./, '')
+		.replace(/\.(com|co|net|org|me|to|ca|de|fr|it|es|co\.uk|com\.au)$/, '')
+		.replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+/** True when a link's label names the store or says nothing, rather than naming a product. */
+export function isStoreLabel(label: string, url: string | null): boolean {
+	const t = label.replace(/\s+/g, ' ').trim();
+	if (!t || GENERIC_LABEL_RE.test(t)) return true;
+	const key = labelKey(t);
+	if (!key) return true;
+	return key === storeKey(url) || key === labelKey(hostnameOf(url ?? ''));
+}
+
+/**
+ * The task name as text. Like plainText, except a markdown link labelled with only the
+ * store's name ("[Amazon.com](https://a.co/d/…)") keeps its URL, so the site treats it as a
+ * link and finds a real name for it instead of showing "Amazon.com".
+ */
+export function nameText(text: string): string {
+	return text
+		.replace(MD_LINK_RE, (_m, label: string, url: string) =>
+			isStoreLabel(label, url) ? url : label.trim()
+		)
+		.replace(/\*\*(.+?)\*\*/g, '$1');
+}
+
 /** True when the line is nothing but one link, bare or as a markdown link. */
 function isLinkOnly(line: string): boolean {
 	const t = line.trim();
@@ -141,6 +188,23 @@ export function storeItemName(url: string | null): string {
 }
 
 /**
+ * A page title's store name taken off: "Rug | Wayfair", "Jacket - RevZilla" and
+ * "Amazon.com: Earplugs" become "Rug", "Jacket" and "Earplugs". Only the store the item's
+ * own link points to is taken off, and only when words are left.
+ */
+function withoutStoreName(name: string, url: string | null): string {
+	if (!url) return name;
+	const store = storeKey(url);
+	if (!store) return name;
+	let out = name;
+	const suffix = out.match(/^(.*\S)(?:\s*(?:\||-|–|—|:|·)\s*|\s+at\s+)([^|\-–—:·]+)$/i);
+	if (suffix && labelKey(suffix[2]) === store && readableRest(suffix[1])) out = suffix[1].trim();
+	const prefix = out.match(/^([^|\-–—:·]+?)\s*(?:\||:|–|—|·)\s*(.+)$/);
+	if (prefix && labelKey(prefix[1]) === store && readableRest(prefix[2])) out = prefix[2].trim();
+	return out;
+}
+
+/**
  * What the site shows as an item's name. A name a person typed is kept as it is (links in it
  * are dropped). A name that is only a link becomes, in order: a product title we already
  * have (`titles`, best first), a name read from the link's path, or "Etsy item".
@@ -151,14 +215,14 @@ export function displayName(
 	productUrl: string | null = null
 ): string {
 	const plain = name.trim();
-	if (extractUrls(plain).length === 0) return plain;
+	const link = extractUrls(plain)[0] ?? productUrl;
+	if (extractUrls(plain).length === 0) return withoutStoreName(plain, link);
 	const rest = readableRest(plain);
-	if (rest) return rest;
+	if (rest) return withoutStoreName(rest, link);
 	for (const t of titles) {
 		const clean = t?.replace(/\s+/g, ' ').trim();
 		if (clean && !isLinkName(clean) && extractUrls(clean).length === 0) return clean.slice(0, 200);
 	}
-	const link = extractUrls(plain)[0] ?? productUrl;
 	return (
 		(link && nameFromSlug(link)) ||
 		(productUrl && nameFromSlug(productUrl)) ||
@@ -346,7 +410,7 @@ export function parseTask(task: TodoistTaskLike): ParsedItem {
 		.replace(/\n{3,}/g, '\n\n')
 		.trim();
 	const labels = (task.labels ?? []).map((l) => l.toLowerCase());
-	const name = plainText(task.content ?? '').trim();
+	const name = nameText(task.content ?? '').trim();
 	return {
 		todoistTaskId: task.id,
 		name,

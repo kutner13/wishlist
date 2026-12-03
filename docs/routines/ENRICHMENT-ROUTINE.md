@@ -47,7 +47,9 @@ Do this:
 
 4a. Link-named tasks. When a task's name is only a web link (someone shared a
    product from their phone, e.g. `https://www.etsy.com/listing/…?ref=share_ios_native_control`
-   or `https://a.co/d/…`), open the link (or web-search it) to learn what the product is, then:
+   or `https://a.co/d/…`), or a link whose label is only the store's name
+   (`[Amazon.com](https://a.co/d/…)`; the pending list marks these `name_is_link: true`
+   too), open the link (or web-search it) to learn what the product is, then:
    - Rename the task to a short product name, under 60 characters, the way a person
      would write it on a list ("Fireheart bookshelf dragon", "Yeti 20 oz tumbler").
      No store name, no link, no emoji.
@@ -57,8 +59,9 @@ Do this:
      link above it after re-reading the task; delete nothing else.
    - If the description has no `enriched:` line yet, also do step 4. If it has
      one, only rename and move the link.
-   - Only ever rename a task whose whole name is a link. A name a person typed,
-     even with a link in it, stays exactly as it is.
+   - Only ever rename a task whose whole name is a link (bare, or labelled only with
+     the store's name). A name a person typed, even with a link in it, stays exactly
+     as it is.
    - Always also post the product's `title` and `image_url` as step 5 says, so the
      site shows the right name and photo even before the next Todoist sync.
 5. If SITE_URL and OFFERS_API_KEY are set, for each enriched item also POST to
