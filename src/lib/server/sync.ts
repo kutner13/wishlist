@@ -126,6 +126,7 @@ export async function syncFromTodoist(
 			);
 			itemId = r.lastRowId;
 		}
+		await db.run('UPDATE items SET photo_hint = ? WHERE id = ?', parsed.photoUrl, itemId);
 		itemIds.set(task.id, itemId);
 		await syncManualOffers(db, itemId, parsed.extraUrls, now);
 	}

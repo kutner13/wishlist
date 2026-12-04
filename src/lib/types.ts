@@ -31,6 +31,9 @@ export interface ItemRow {
 	title: string | null;
 	/** Product title read from the product page; shown only when `name` is a link. */
 	page_title: string | null;
+	/** `photo:` link from the Todoist description, and the one whose picture is stored. */
+	photo_hint?: string | null;
+	photo_hint_applied?: string | null;
 	hidden: number;
 	bought_in_todoist: number;
 	created_at: string;

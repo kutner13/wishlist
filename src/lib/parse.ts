@@ -8,6 +8,8 @@ import {
 } from './config';
 
 const URL_RE = /https?:\/\/[^\s<>()"']+/gi;
+/** `photo: https://…` in a task's description: the picture to show for the item. */
+const PHOTO_RE = /^\s*(?:photo|image)\s*[:=]\s*(https:\/\/\S+)\s*$/i;
 const HINT_RE = /^\s*(price|qty|quantity|occasion|enriched|size|colou?r)\s*[:=]\s*(.+?)\s*$/i;
 // Todoist stores pasted links as `[title](url)` (the iOS app and the Safari share sheet both
 // do this) and bold as `**text**`. The site shows plain text, so these are unwrapped.
@@ -205,6 +207,49 @@ function shortPageTitle(name: string): string {
 }
 
 /**
+ * A long name cut to its first phrase: "Helteko Backseat Car Organizer, Kick Mats Back Seat
+ * Protector with …" becomes "Helteko Backseat Car Organizer". Cuts at the first ", ", ": ",
+ * " - " or " – " that leaves at least 12 characters; a name with none is kept.
+ */
+function firstPhrase(name: string): string {
+	if (name.length <= LONG_TITLE) return name;
+	const re = /,\s|:\s|\s[-–—]\s/g;
+	for (const m of name.matchAll(re)) {
+		const head = name.slice(0, m.index).trim();
+		if (head.length >= 12 && readableRest(head)) return head;
+	}
+	return name;
+}
+
+/** A trusted product title short enough to stand in for a long pasted name. */
+function shortTitle(titles: (string | null | undefined)[]): string | null {
+	for (const t of titles) {
+		const clean = t?.replace(/\s+/g, ' ').trim();
+		if (
+			clean &&
+			clean.length >= 12 &&
+			clean.length <= LONG_TITLE &&
+			!GENERIC_LABEL_RE.test(clean) &&
+			!isLinkName(clean) &&
+			extractUrls(clean).length === 0
+		)
+			return clean;
+	}
+	return null;
+}
+
+/**
+ * A typed name, tidied: the store's name comes off, and a name still longer than
+ * LONG_TITLE (usually a whole store listing title pasted from a phone) gives way to a short
+ * product title we have, or else to its own first phrase.
+ */
+function tidyTypedName(name: string, url: string | null, titles: (string | null | undefined)[]) {
+	const out = withoutStoreName(name, url);
+	if (out.length <= LONG_TITLE) return out;
+	return shortTitle(titles) ?? firstPhrase(out);
+}
+
+/**
  * A page title's store name taken off: "Rug | Wayfair", "Jacket - RevZilla" and
  * "Amazon.com: Earplugs" become "Rug", "Jacket" and "Earplugs". Only the store the item's
  * own link points to is taken off, and only when words are left.
@@ -233,9 +278,9 @@ export function displayName(
 ): string {
 	const plain = name.trim();
 	const link = extractUrls(plain)[0] ?? productUrl;
-	if (extractUrls(plain).length === 0) return withoutStoreName(plain, link);
+	if (extractUrls(plain).length === 0) return tidyTypedName(plain, link, titles);
 	const rest = readableRest(plain);
-	if (rest) return withoutStoreName(rest, link);
+	if (rest) return tidyTypedName(rest, link, titles);
 	for (const t of titles) {
 		const clean = t?.replace(/\s+/g, ' ').trim();
 		if (clean && !isLinkName(clean) && extractUrls(clean).length === 0) return clean.slice(0, 200);
@@ -291,6 +336,8 @@ export interface DescriptionHints {
 	enrichedAt: string | null;
 	size: string | null;
 	color: string | null;
+	/** From a `photo: https://…` line: the picture to show instead of the one found. */
+	photoUrl: string | null;
 	/** Description with hint lines removed. */
 	notes: string;
 }
@@ -331,10 +378,16 @@ export function parseDescription(description: string): DescriptionHints {
 		enrichedAt: null,
 		size: null,
 		color: null,
+		photoUrl: null,
 		notes: ''
 	};
 	const kept: string[] = [];
 	for (const line of (description ?? '').split(/\r?\n/)) {
+		const photo = line.match(PHOTO_RE);
+		if (photo) {
+			hints.photoUrl = photo[1];
+			continue;
+		}
 		const m = line.match(HINT_RE);
 		if (!m) {
 			kept.push(line);
@@ -396,6 +449,7 @@ export interface ParsedItem {
 	enrichedAt: string | null;
 	size: string | null;
 	color: string | null;
+	photoUrl: string | null;
 	categories: string[];
 	hidden: boolean;
 	boughtInTodoist: boolean;
@@ -412,10 +466,12 @@ export function parseTask(task: TodoistTaskLike): ParsedItem {
 	// A link in the task name (Safari share sheet: "[Page title](url)") counts as the product
 	// link, ahead of any in the description.
 	// Links to the same product (tracking codes aside) count once.
-	const urls = uniqueProducts([
-		...extractUrls(task.content ?? ''),
-		...extractUrls(task.description ?? '')
-	]);
+	// A `photo:` line's link is the picture, not a place to buy.
+	const description = (task.description ?? '')
+		.split(/\r?\n/)
+		.filter((l) => !PHOTO_RE.test(l))
+		.join('\n');
+	const urls = uniqueProducts([...extractUrls(task.content ?? ''), ...extractUrls(description)]);
 	const [productUrl = null, ...extraUrls] = urls.map(cleanUrl);
 	// Lines that are only a link leave the notes: every link is already shown as the product
 	// link or a "where to buy" entry.
@@ -441,6 +497,7 @@ export function parseTask(task: TodoistTaskLike): ParsedItem {
 		enrichedAt: hints.enrichedAt,
 		size: hints.size,
 		color: hints.color,
+		photoUrl: hints.photoUrl,
 		categories: labels.filter((l) => l !== LABEL_BOUGHT && l !== LABEL_HIDDEN),
 		hidden: labels.includes(LABEL_HIDDEN) || name.toLowerCase().startsWith(PROFILE_TASK_PREFIX),
 		boughtInTodoist: labels.includes(LABEL_BOUGHT)

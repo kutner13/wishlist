@@ -145,6 +145,8 @@ explicitly. To turn auto-merge off, delete that workflow file.
      occasion: birthday   birthday | holidays | any (default any)
      size: youth M        shown on the item sheet
      color: navy          shown on the item sheet
+     photo: https://…     the item's picture, replacing the one the site found (a direct
+                          image link; useful for stores that block the site's own fetch)
      enriched: 2026-11-04 written by the enrichment routine; shows "Link and details added automatically on …"
      ```
    - A task named `Profile: <Name>` is always hidden from the site. It holds that person's
