@@ -205,6 +205,32 @@ export async function setItemImage(
 	return true;
 }
 
+/**
+ * Downloads the picture named by each item's `photo:` line in Todoist, when that link is new,
+ * and stores it in place of the current photo. A link that fails is tried again on the next
+ * sync. Returns how many pictures were stored and the items whose link failed.
+ */
+export async function applyPhotoHints(
+	db: Db,
+	fetcher: PageFetcher,
+	images: ImageStore
+): Promise<{ applied: number; failed: number[] }> {
+	const rows = await db.all<{ id: number; photo_hint: string }>(
+		`SELECT id, photo_hint FROM items
+		 WHERE removed_at IS NULL AND photo_hint IS NOT NULL
+		 AND (photo_hint_applied IS NULL OR photo_hint_applied != photo_hint)`
+	);
+	let applied = 0;
+	const failed: number[] = [];
+	for (const row of rows) {
+		if (await setItemImage(db, fetcher, images, row.id, row.photo_hint)) {
+			await db.run('UPDATE items SET photo_hint_applied = ? WHERE id = ?', row.photo_hint, row.id);
+			applied++;
+		} else failed.push(row.id);
+	}
+	return { applied, failed };
+}
+
 export interface RefreshSummary {
 	checked: number;
 	imagesStored: number;

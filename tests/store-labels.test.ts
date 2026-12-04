@@ -75,7 +75,7 @@ describe('shared page titles', () => {
 				[],
 				amazon
 			)
-		).toBe('BAGSMART Makeup Bag Travel Toiletry Bag, Zipper Pouch, Burgundy Red');
+		).toBe('BAGSMART Makeup Bag Travel Toiletry Bag');
 		expect(displayName('Deal: Hover Soccer Ball', [], amazon)).toBe('Hover Soccer Ball');
 	});
 

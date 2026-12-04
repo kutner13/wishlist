@@ -2,7 +2,7 @@
 // sync_runs row and never throws, so a cron tick or admin click always finishes.
 import type { Db } from './db';
 import { db as getDb, images, todoist, secret } from './env';
-import { httpPageFetcher, refreshPages } from './offers';
+import { applyPhotoHints, httpPageFetcher, refreshPages } from './offers';
 import { drainOutbox } from './outbox';
 import { startRun, syncFromTodoist } from './sync';
 
@@ -14,9 +14,11 @@ export async function runTodoistSync(db: Db = getDb()) {
 		return { ok: false, error: 'TODOIST_TOKEN is not set' };
 	}
 	try {
-		const summary = await syncFromTodoist(db, client, {
+		const synced = await syncFromTodoist(db, client, {
 			projectId: secret('TODOIST_PROJECT_ID') || null
 		});
+		const photos = await applyPhotoHints(db, httpPageFetcher(), images());
+		const summary = { ...synced, photos };
 		await run.finish(true, null, summary);
 		return { ok: true, summary };
 	} catch (e) {

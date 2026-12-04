@@ -72,7 +72,9 @@ Do this:
    the product by web search from its name and notes) and take the product's main
    picture: the page's `og:image`, or the main product photo on the brand's or a
    major retailer's page. It must be a direct https link to a JPEG, PNG or WebP of
-   the item itself, not a logo, banner or placeholder. Post it as `image_url`, with
+   the item itself, not a logo, banner or placeholder. Never add or change a `photo:`
+   line in a description: that line is the owner's own pick and wins over any
+   `image_url` you post. Post it as `image_url`, with
    the product's `title`, as step 5 says. Skip the item if you can't find a
    picture of that exact product, and list it in the summary.
 5. If SITE_URL and OFFERS_API_KEY are set, for each enriched item also POST to
